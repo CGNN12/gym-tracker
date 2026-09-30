@@ -1,46 +1,90 @@
-import { Button } from '@heroui/react'
+import { Button, Card, Chip, Input, Label, TextField } from '@heroui/react'
 import { motion } from 'motion/react'
 import { useState } from 'react'
 import { fadeUp, pressScale, spring, stagger } from './lib/motion'
 
-/** Temporary smoke screen proving Tailwind, HeroUI and motion are wired up. Replaced by the real app shell. */
+/** Temporary theme showcase: renders every color role once so the palette can be reviewed. Replaced by the real app shell. */
 export default function App() {
   const [reps, setReps] = useState(0)
 
   return (
     <motion.main
-      className="flex h-full flex-col items-center justify-center gap-6 px-6 text-center"
-      variants={stagger(0.08)}
+      className="mx-auto flex min-h-full max-w-md flex-col gap-6 px-4 py-8"
+      variants={stagger(0.06)}
       initial="hidden"
       animate="show"
     >
-      <motion.img
-        src="/favicon.svg"
-        alt=""
-        className="size-24 rounded-3xl shadow-lg"
-        initial={{ scale: 0.6, opacity: 0, rotate: -12 }}
-        animate={{ scale: 1, opacity: 1, rotate: 0 }}
-        transition={spring.bouncy}
-      />
+      <motion.header variants={fadeUp} className="flex items-center gap-4">
+        <motion.img
+          src="/favicon.svg"
+          alt=""
+          className="size-14 rounded-2xl"
+          initial={{ scale: 0.6, rotate: -12 }}
+          animate={{ scale: 1, rotate: 0 }}
+          transition={spring.bouncy}
+        />
+        <div>
+          <h1 className="text-2xl font-bold">Gym Tracker</h1>
+          <p className="text-muted">Theme preview</p>
+        </div>
+      </motion.header>
 
       <motion.div variants={fadeUp}>
-        <h1 className="text-3xl font-bold">Gym Tracker</h1>
-        <p className="mt-1 text-muted">Tooling is ready.</p>
+        <Card>
+          <Card.Header>
+            <Card.Title>Push Day</Card.Title>
+            <Card.Description>6 exercises · last done 3 days ago</Card.Description>
+          </Card.Header>
+          <Card.Content>
+            <div className="flex flex-wrap gap-2">
+              <Chip color="accent">Chest</Chip>
+              <Chip color="accent" variant="soft">
+                Shoulders
+              </Chip>
+              <Chip>Triceps</Chip>
+              <Chip color="warning" variant="soft">
+                Deload
+              </Chip>
+              <Chip color="danger" variant="soft">
+                Missed
+              </Chip>
+            </div>
+          </Card.Content>
+        </Card>
       </motion.div>
 
-      <motion.div variants={fadeUp} whileTap={{ scale: pressScale }}>
-        <Button size="lg" onPress={() => setReps((r) => r + 1)}>
-          Reps:
-          <motion.span
-            key={reps}
-            className="inline-block tabular-nums"
-            initial={{ y: -10, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-          >
-            {reps}
-          </motion.span>
-        </Button>
+      <motion.div variants={fadeUp}>
+        <TextField>
+          <Label>Weight (kg)</Label>
+          <Input placeholder="e.g. 80" inputMode="decimal" />
+        </TextField>
       </motion.div>
+
+      <motion.div variants={fadeUp} className="grid grid-cols-2 gap-3">
+        <motion.div whileTap={{ scale: pressScale }} className="col-span-2">
+          <Button fullWidth size="lg" onPress={() => setReps((r) => r + 1)}>
+            Complete set
+            <motion.span
+              key={reps}
+              className="inline-block tabular-nums"
+              initial={{ y: -10, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+            >
+              ({reps})
+            </motion.span>
+          </Button>
+        </motion.div>
+        <Button fullWidth variant="secondary">Secondary</Button>
+        <Button fullWidth variant="tertiary">Tertiary</Button>
+        <Button fullWidth variant="outline">Outline</Button>
+        <Button fullWidth variant="ghost">Ghost</Button>
+        <Button fullWidth variant="danger">Delete</Button>
+        <Button fullWidth variant="danger-soft">Discard</Button>
+      </motion.div>
+
+      <motion.p variants={fadeUp} className="text-sm text-muted">
+        Muted text: used for hints, metadata and secondary labels. It must stay easy to read at the gym.
+      </motion.p>
     </motion.main>
   )
 }
