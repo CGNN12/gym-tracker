@@ -93,7 +93,7 @@ src/
     format.ts            formatDuration(sn) → "m:ss"
     useKeyboardOpen.ts   bir yazı alanı odaktayken true (≈ ekran klavyesi açık)
     exerciseList.ts      egzersiz arama/filtre/gruplama + useWarmUp() (Egzersizler sayfası ve seçici panel ortak kullanır)
-    useLongPress.ts      basılı tutma algılama (kaydırınca iptal, sonraki tıklamayı yutar)
+    useLongPress.ts      basılı tutma algılama (kaydırınca iptal, sonraki tıklamayı yutar, tetiklenince sayfa kaymasını durdurur, sürükleme için ilk olayı verir)
   components/
     AppLayout.tsx        tam ekran sayfa alanı + üstünde yüzen BottomNav
     AnimatedOutlet.tsx   animasyonlu <Outlet/>: sekmeler arası yönlü kayma, alt sayfalara "derinlik" geçişi, FrozenOutlet, KEEP_VIEW
@@ -108,7 +108,7 @@ src/
     ConfirmDeleteButton.tsx iki dokunuşlu silme butonu (iconWhenArmed: sabit genişlik, çöp ikonu)
   pages/
     WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), basılı tutunca silme menüsü
-    WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli
+    WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
     HistoryPage.tsx      yer tutucu
     SettingsPage.tsx     yer tutucu
@@ -194,6 +194,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Sadece adresi değiştirmek:** `navigate(path, { replace: true, state: KEEP_VIEW })` sayfa geçişi olmadan URL'yi günceller (ör. yeni şablon ilk kaydedilince `/workouts/new` → `/workouts/5`).
 - **Kaydırarak silme:** Motion `drag="x"` + `dragDirectionLock`, arkada kırmızı çöp alanı (`SetList`).
 - **Basılı tutma menüsü:** `useLongPress` + portal: ekran kararır, kartın kopyası yerinden büyüyerek kalkar, altında aksiyon (`WorkoutsPage`).
+- **Basılı tutup sürükleyerek sıralama:** Motion `Reorder` + `dragListener={false}`. `useLongPress` tetiklenince `dragControls.start(event)` ile aynı parmaktan sürükleme başlar. Tutamak yok (kullanıcının seçimi). `Reorder` kenarlarda sayfayı kendisi kaydırır (`WorkoutEditorPage` → `ExerciseItem`).
 
 **Kullanıcının tasarım kararları (geri alma):**
 - **Alt menü yüzüyor:** Kapsül şeklinde (`rounded-full`), yanlardan 20px, alttan 20px + `env(safe-area-inset-bottom)` boşluklu. Açılışta aşağıdan kayarak geliyor. **Klavye açıkken gizleniyor.**
@@ -201,7 +202,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Listeler sade:** Ör. Egzersizler listesinde her satırda mola süresi yok. Mola süresi sadece düzenlendiği ya da aktif olarak geri saydığı yerde gösterilir.
 - **Chip'ler:** Mobilde kısa seçenek listeleri için açılır liste yerine chip kullanılıyor (kas grubu, ekipman).
 - **Silme:** Geri alınamayan işlemler iki dokunuş ister ("Delete" → "Tap again to delete"). Küçük butonlarda genişlik sabit kalır, ikinci durumda çöp ikonu gösterilir.
-- **Şablon düzenleyici:** Save sayfada kalır ("Saved" gösterir). Şablon silme listede karta basılı tutarak yapılır, düzenleyicide Delete yok. Kaydedilmemiş değişiklikle çıkarken ortada bir `AlertDialog` sorar. Setler sola kaydırılarak silinir (satırda "×" yok). Kapalı egzersiz kartında: ad, ekipman, set sayısı ve mavi mola hapı (kg/tekrar yok). Mola hapı küçük bir alt panelde `RestTimePicker` açar.
+- **Şablon düzenleyici:** Save sayfada kalır ("Saved" gösterir). Şablon silme listede karta basılı tutarak yapılır, düzenleyicide Delete yok. Kaydedilmemiş değişiklikle çıkarken ortada bir `AlertDialog` sorar. Setler sola kaydırılarak silinir (satırda "×" yok). Kapalı egzersiz kartında: ad, ekipman, set sayısı ve mavi mola hapı (kg/tekrar yok). Mola hapı küçük bir alt panelde `RestTimePicker` açar. Egzersizler, kart başlığına basılı tutup sürükleyerek sıralanır. Sürükleme başlarken açık kart kapanır.
 - **Otomatik odak yok:** Bir panel açılınca inputlara otomatik odak verilmez, çünkü klavyeyi açıyor.
 
 **Performans kuralları (Egzersizler sayfasında zor yoldan öğrenildi):**
@@ -298,11 +299,11 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - #8 Egzersizler sayfası (kütüphane, arama, filtre, ekle/düzenle paneli, RestTimePicker)
 - #9 CLAUDE.md
 - #10 antrenman şablonları (liste, düzenleyici, set hedefleri, mola hapı, basılı tutarak silme)
+- #11 şablonda egzersizleri basılı tutup sürükleyerek sıralama
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 
-1. **Şablonda egzersizleri sürükleyerek yeniden sıralama** (Motion `Reorder`, sadece tutamaktan sürükleme, layout animasyonları).
-2. **Canlı antrenman:**
+1. **Canlı antrenman:**
    - bir şablonu başlatınca `Session` oluşur
    - geçen süre `startedAt`'ten hesaplanır
    - her set için kg × tekrar kaydı (`SetLog`)
@@ -312,11 +313,12 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
    - Wake Lock API ile ekranın açık tutulması
    - antrenmanı bitirme ya da iptal etme
    - uygulama kapanıp açılınca yarım kalan antrenmana devam edebilme
-3. **Geçmiş:**
+2. **Geçmiş:**
    - biten antrenmanların listesi
    - antrenman detayı
    - egzersiz bazında gelişim
-4. **Ayarlar:** Bütün veritabanının JSON olarak dışa/içe aktarılması (yedekleme). Önemli, çünkü veriler sadece telefonda duruyor.
-5. **İsteğe bağlı / kullanıcının sonraya bıraktıkları:**
+3. **Ayarlar:** Bütün veritabanının JSON olarak dışa/içe aktarılması (yedekleme). Önemli, çünkü veriler sadece telefonda duruyor.
+4. **İsteğe bağlı / kullanıcının sonraya bıraktıkları:**
+   - Workouts listesinde basılı tutma menüsü açıkken Android geri tuşu menüyü kapatsın (şu an bir önceki sayfaya gidiyor)
    - her PR için Cloudflare önizleme linkleri (+ tasarım review'u için taslak PR'lar)
    - grafikler ve kişisel rekorlar

@@ -1,8 +1,8 @@
 import { Check, ChevronDown, ChevronLeft, LayoutList, Plus, Stopwatch } from '@gravity-ui/icons'
 import { AlertDialog, Button, Drawer, FieldError, Input, Label, TextField } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { AnimatePresence, motion, type Variants } from 'motion/react'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion, Reorder, useDragControls, type Variants } from 'motion/react'
+import { useCallback, useMemo, useRef, useState, type HTMLAttributes, type Ref } from 'react'
 import { useBlocker, useLocation, useNavigate, useParams, type BlockerFunction } from 'react-router'
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
 import { EmptyState } from '../components/EmptyState'
@@ -14,6 +14,7 @@ import type { Exercise, TemplateSet, Workout, WorkoutExercise } from '../db/type
 import { blankSet, DEFAULT_SETS, findDuplicateWorkoutName, saveWorkout } from '../db/workouts'
 import { formatDuration } from '../lib/format'
 import { fadeUp, pressScale, spring, stagger } from '../lib/motion'
+import { useLongPress } from '../lib/useLongPress'
 import { isKeepView, KEEP_VIEW } from '../navigation'
 
 /** An exercise row in the editor draft: like WorkoutExercise, but each set has a React key. */
@@ -212,31 +213,27 @@ function WorkoutEditor({ workout }: { workout?: Workout }) {
           Exercises{visibleRows.length > 0 && ` · ${visibleRows.length}`}
         </h2>
 
-        <ul className="flex flex-col gap-2">
+        {/* Hold a card (~0.45 s) to lift it, then drag to reorder. Reorder handles the
+            gliding of the other cards and auto-scrolls the page near the screen edges. */}
+        <Reorder.Group as="ul" axis="y" values={visibleRows} onReorder={setRows} className="flex flex-col gap-2">
           <AnimatePresence initial={false} mode="popLayout">
             {exercisesById &&
               visibleRows.map((row) => (
-                <motion.li
+                <ExerciseItem
                   key={row.exerciseId}
-                  layout="position"
-                  variants={rowVariants}
-                  initial="enter"
-                  animate="shown"
-                  exit="leave"
-                >
-                  <ExerciseSlot
-                    row={row}
-                    exercise={exercisesById.get(row.exerciseId)!}
-                    expanded={expandedId === row.exerciseId}
-                    onToggle={() => setExpandedId((cur) => (cur === row.exerciseId ? null : row.exerciseId))}
-                    onEditRest={() => setRestFor(row.exerciseId)}
-                    onChange={(patch) => updateRow(row.exerciseId, patch)}
-                    onRemove={() => removeRow(row.exerciseId)}
-                  />
-                </motion.li>
+                  row={row}
+                  exercise={exercisesById.get(row.exerciseId)!}
+                  expanded={expandedId === row.exerciseId}
+                  onToggle={() => setExpandedId((cur) => (cur === row.exerciseId ? null : row.exerciseId))}
+                  // A tall, open card is hard to move: close it before the drag starts.
+                  onDragStart={() => setExpandedId(null)}
+                  onEditRest={() => setRestFor(row.exerciseId)}
+                  onChange={(patch) => updateRow(row.exerciseId, patch)}
+                  onRemove={() => removeRow(row.exerciseId)}
+                />
               ))}
           </AnimatePresence>
-        </ul>
+        </Reorder.Group>
 
         <AnimatePresence initial={false}>
           {exercisesById && visibleRows.length === 0 && (
@@ -312,9 +309,57 @@ function WorkoutEditor({ workout }: { workout?: Workout }) {
   )
 }
 
+type ExerciseSlotProps = {
+  row: DraftExercise
+  exercise: Exercise
+  expanded: boolean
+  onToggle: () => void
+  onEditRest: () => void
+  onChange: (patch: Partial<DraftExercise>) => void
+  onRemove: () => void
+}
+
+/**
+ * A draggable list item around ExerciseSlot. The drag doesn't start on touch (that would
+ * fight with scrolling the page); it starts after holding the card header, from the same
+ * pointer that is already down, so the finger can move straight on without lifting.
+ */
+function ExerciseItem({
+  ref,
+  onDragStart,
+  ...slot
+}: ExerciseSlotProps & { ref?: Ref<HTMLLIElement>; onDragStart: () => void }) {
+  const controls = useDragControls()
+  const longPress = useLongPress((_, event) => {
+    navigator.vibrate?.(10) // a short tick, where supported (Android Chrome)
+    onDragStart()
+    controls.start(event)
+  })
+
+  return (
+    <Reorder.Item
+      // `ref` lets AnimatePresence's popLayout measure the item when it's removed.
+      ref={ref}
+      value={slot.row}
+      dragListener={false}
+      dragControls={controls}
+      variants={rowVariants}
+      initial="enter"
+      animate="shown"
+      exit="leave"
+      // Lifted look while dragging (the item is also raised above the others by Reorder).
+      whileDrag={{ scale: 1.03, boxShadow: '0 16px 40px rgba(0,0,0,0.8)' }}
+      className="relative rounded-3xl"
+    >
+      <ExerciseSlot {...slot} headerProps={longPress} />
+    </Reorder.Item>
+  )
+}
+
 /**
  * One exercise in the template. Collapsed: name, equipment, "3 sets" and the blue rest pill.
  * Tap to expand the sets (kg × reps) and Remove (two taps). The rest pill opens the rest sheet.
+ * Hold the header to drag the card (see ExerciseItem).
  */
 function ExerciseSlot({
   row,
@@ -324,20 +369,14 @@ function ExerciseSlot({
   onEditRest,
   onChange,
   onRemove,
-}: {
-  row: DraftExercise
-  exercise: Exercise
-  expanded: boolean
-  onToggle: () => void
-  onEditRest: () => void
-  onChange: (patch: Partial<DraftExercise>) => void
-  onRemove: () => void
-}) {
+  headerProps,
+}: ExerciseSlotProps & { headerProps?: HTMLAttributes<HTMLDivElement> }) {
   const count = row.sets.length
 
   return (
     <div className="rounded-3xl bg-surface">
-      <div className="flex items-center gap-1 pr-1">
+      {/* select-none + no touch callout: holding the header must not select text or open the browser menu. */}
+      <div {...headerProps} className="flex items-center gap-1 pr-1 select-none [-webkit-touch-callout:none]">
         <button
           type="button"
           onClick={onToggle}
