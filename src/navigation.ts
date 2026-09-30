@@ -22,3 +22,23 @@ export const TABS: Tab[] = [
 export function tabIndexOf(pathname: string): number {
   return TABS.findIndex((t) => pathname === t.path || pathname.startsWith(`${t.path}/`))
 }
+
+/** true on a tab's own page (e.g. /workouts), false on pages below it (e.g. /workouts/3). */
+export function isTabRoot(pathname: string): boolean {
+  return TABS.some((t) => pathname === t.path)
+}
+
+/** How many levels deep a path is: /workouts = 1, /workouts/3 = 2. */
+export function pathDepth(pathname: string): number {
+  return pathname.split('/').filter(Boolean).length
+}
+
+/**
+ * Navigation state meaning "only update the URL, keep the page on screen" (no page
+ * transition). Pass it as `navigate(path, { replace: true, state: KEEP_VIEW })`.
+ */
+export const KEEP_VIEW = { keepView: true } as const
+
+export function isKeepView(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && 'keepView' in state
+}

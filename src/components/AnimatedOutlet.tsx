@@ -2,13 +2,14 @@ import { AnimatePresence, motion, type Variants } from 'motion/react'
 import { useState } from 'react'
 import { useLocation, useOutlet } from 'react-router'
 import { spring } from '../lib/motion'
-import { tabIndexOf } from '../navigation'
+import { isKeepView, isTabRoot, pathDepth, tabIndexOf } from '../navigation'
 
-/** How far (px) pages travel horizontally while switching tabs. Small = subtle and fast-feeling. */
+/** How far (px) pages travel horizontally per unit of `direction`. Small = subtle and fast-feeling. */
 const OFFSET = 48
 
 // `direction` is passed through AnimatePresence's `custom` prop:
-// +1 = moving to a tab on the right, -1 = to the left, 0 = no tab change.
+// ±1 = moving to a tab on the right/left (48px), ±2 = going into / back out of a page
+// below a tab, e.g. /workouts → /workouts/3 (96px, a clearer "push" feel), 0 = no move.
 const pageVariants: Variants = {
   enter: (direction: number) => ({ x: direction * OFFSET, opacity: 0 }),
   center: { x: 0, opacity: 1, transition: spring.smooth },
@@ -22,27 +23,40 @@ const pageVariants: Variants = {
  * other, so they can animate at the same time, and each keeps its own scroll position.
  */
 export function AnimatedOutlet() {
-  const { pathname } = useLocation()
+  const { pathname, state } = useLocation()
 
   // "Storing information from previous renders" pattern (react.dev): when the path
   // changes, remember the direction of travel for this transition.
   const [prevPath, setPrevPath] = useState(pathname)
   const [direction, setDirection] = useState(0)
+  // Identifies the page on screen. Usually the pathname, but a navigation with
+  // `state: KEEP_VIEW` only updates the URL and keeps the current page mounted
+  // (e.g. /workouts/new → /workouts/5 right after a new template is first saved).
+  const [pageKey, setPageKey] = useState(pathname)
   if (pathname !== prevPath) {
     setPrevPath(pathname)
-    setDirection(Math.sign(tabIndexOf(pathname) - tabIndexOf(prevPath)))
+    if (!isKeepView(state)) {
+      const tabMove = Math.sign(tabIndexOf(pathname) - tabIndexOf(prevPath))
+      setDirection(tabMove !== 0 ? tabMove : 2 * Math.sign(pathDepth(pathname) - pathDepth(prevPath)))
+      setPageKey(pathname)
+    }
   }
 
   return (
     <AnimatePresence initial={false} custom={direction}>
       <motion.div
-        key={pathname}
+        key={pageKey}
         custom={direction}
         variants={pageVariants}
         initial="enter"
         animate="center"
         exit="exit"
-        className="absolute inset-0 overflow-y-auto overscroll-contain px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[calc(env(safe-area-inset-bottom)+7.5rem)]"
+        // Tab pages leave room at the bottom for the floating tab bar. Pages below a tab
+        // (e.g. the workout editor) hide the tab bar and end with their own sticky bottom
+        // bar, which handles the safe area itself, so they get no bottom padding.
+        className={`absolute inset-0 overflow-y-auto overscroll-contain px-4 pt-[max(1.5rem,env(safe-area-inset-top))] ${
+          isTabRoot(pathname) ? 'pb-[calc(env(safe-area-inset-bottom)+7.5rem)]' : ''
+        }`}
       >
         <FrozenOutlet />
       </motion.div>

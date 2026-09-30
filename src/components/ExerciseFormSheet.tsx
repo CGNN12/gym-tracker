@@ -1,9 +1,10 @@
 import { Button, Drawer, FieldError, Input, Label, TextField } from '@heroui/react'
-import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { db } from '../db/db'
 import { EQUIPMENT, MUSCLE_GROUPS, type Equipment, type Exercise, type MuscleGroup } from '../db/types'
+import { deleteExercise } from '../db/workouts'
 import { ChipPicker } from './ChipPicker'
+import { ConfirmDeleteButton } from './ConfirmDeleteButton'
 import { RestTimePicker } from './RestTimePicker'
 
 interface Props {
@@ -37,8 +38,6 @@ function ExerciseForm({ exercise, onDone }: { exercise?: Exercise; onDone: () =>
   const [equipment, setEquipment] = useState<Equipment>(exercise?.equipment ?? 'Barbell')
   const [restSec, setRestSec] = useState(exercise?.defaultRestSec ?? 90)
   const [nameError, setNameError] = useState<string | null>(null)
-  // Deleting is irreversible, so it takes two taps: the first one arms it.
-  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const trimmed = name.trim()
 
@@ -63,11 +62,8 @@ function ExerciseForm({ exercise, onDone }: { exercise?: Exercise; onDone: () =>
   }
 
   async function remove() {
-    if (!confirmDelete) {
-      setConfirmDelete(true)
-      return
-    }
-    if (exercise?.id != null) await db.exercises.delete(exercise.id)
+    // Also removes the exercise from any workout template that uses it.
+    if (exercise?.id != null) await deleteExercise(exercise.id)
     onDone()
   }
 
@@ -110,20 +106,7 @@ function ExerciseForm({ exercise, onDone }: { exercise?: Exercise; onDone: () =>
 
       <Drawer.Footer className="flex-wrap">
         {exercise?.isCustom && (
-          <Button variant="danger-soft" onPress={remove} className="mr-auto">
-            {/* Crossfade the label when the button switches to "confirm" mode. */}
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={confirmDelete ? 'confirm' : 'delete'}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.15 }}
-              >
-                {confirmDelete ? 'Tap again to delete' : 'Delete'}
-              </motion.span>
-            </AnimatePresence>
-          </Button>
+          <ConfirmDeleteButton onConfirm={remove} className="mr-auto" />
         )}
         <Button slot="close" variant="secondary">
           Cancel

@@ -1,23 +1,26 @@
-import { Navigate, Route, Routes } from 'react-router'
+import { Navigate, Route } from 'react-router'
 import { AppLayout } from './components/AppLayout'
 import { ExercisesPage } from './pages/ExercisesPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { WorkoutEditorPage } from './pages/WorkoutEditorPage'
 import { WorkoutsPage } from './pages/WorkoutsPage'
 
-export default function App() {
-  return (
-    <Routes>
-      {/* Layout route: AppLayout renders the bottom nav and animates the matched child page. */}
-      <Route element={<AppLayout />}>
-        <Route index element={<Navigate to="/workouts" replace />} />
-        <Route path="workouts" element={<WorkoutsPage />} />
-        <Route path="exercises" element={<ExercisesPage />} />
-        <Route path="history" element={<HistoryPage />} />
-        <Route path="settings" element={<SettingsPage />} />
-        {/* Unknown URL → back to the home tab instead of a blank screen. */}
-        <Route path="*" element={<Navigate to="/workouts" replace />} />
-      </Route>
-    </Routes>
-  )
-}
+/**
+ * All routes, as JSX. main.tsx turns them into a "data router" (createBrowserRouter),
+ * which is what enables useBlocker (the "Discard changes?" prompt in the workout editor).
+ */
+export const appRoutes = (
+  // Layout route: AppLayout renders the bottom nav and animates the matched child page.
+  <Route element={<AppLayout />}>
+    <Route index element={<Navigate to="/workouts" replace />} />
+    <Route path="workouts" element={<WorkoutsPage />} />
+    {/* "new" = create a template; a number = edit that template. */}
+    <Route path="workouts/:workoutId" element={<WorkoutEditorPage />} />
+    <Route path="exercises" element={<ExercisesPage />} />
+    <Route path="history" element={<HistoryPage />} />
+    <Route path="settings" element={<SettingsPage />} />
+    {/* Unknown URL → back to the home tab instead of a blank screen. */}
+    <Route path="*" element={<Navigate to="/workouts" replace />} />
+  </Route>
+)

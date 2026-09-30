@@ -77,31 +77,38 @@ Her commit'ten önce `npm run build` **ve** `npm run lint` temiz geçmeli. Uyar�
 
 ```
 src/
-  main.tsx               BrowserRouter + MotionConfig(reducedMotion="user") + requestPersistentStorage()
-  App.tsx                Route'lar: <AppLayout> layout route'u → /workouts /exercises /history /settings; "/" ve "*" → /workouts
-  navigation.ts          TABS (sırası sayfa geçiş yönünü belirler) + tabIndexOf()
+  main.tsx               createBrowserRouter (data router, useBlocker için gerekli) + MotionConfig(reducedMotion="user") + requestPersistentStorage()
+  App.tsx                appRoutes (JSX): <AppLayout> → /workouts /workouts/:workoutId /exercises /history /settings; "/" ve "*" → /workouts
+  navigation.ts          TABS (sırası sayfa geçiş yönünü belirler), tabIndexOf(), isTabRoot(), pathDepth(), KEEP_VIEW
   index.css              import sırası: tailwindcss → @heroui/styles → theme.css → heroui-fixes.css (SIRA ÖNEMLİ)
   theme.css              siyah/beyaz/yeşil/mavi tema (HeroUI değişkenlerinin ezilmesi) + Tailwind `rest` rengi + placeholder düzeltmesi
   heroui-fixes.css       HeroUI hataları için hedefli düzeltmeler (şu an: Drawer'ın sürükleyerek kapatılınca çıkış animasyonu)
   db/
-    types.ts             Exercise, Workout, WorkoutExercise, Session, SetLog, MUSCLE_GROUPS, EQUIPMENT
+    types.ts             Exercise, Workout, WorkoutExercise, TemplateSet, Session, SetLog, MUSCLE_GROUPS, EQUIPMENT
+    workouts.ts          şablon kaydet/sil, aynı isim kontrolü, deleteExercise (egzersizi şablonlardan da temizler), set sabitleri
     db.ts                Dexie şeması v1, ilk açılışta seed, requestPersistentStorage()
     seedExercises.ts     varsayılan mola süreleriyle 105 İngilizce egzersiz
   lib/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
     format.ts            formatDuration(sn) → "m:ss"
     useKeyboardOpen.ts   bir yazı alanı odaktayken true (≈ ekran klavyesi açık)
+    exerciseList.ts      egzersiz arama/filtre/gruplama + useWarmUp() (Egzersizler sayfası ve seçici panel ortak kullanır)
+    useLongPress.ts      basılı tutma algılama (kaydırınca iptal, sonraki tıklamayı yutar)
   components/
     AppLayout.tsx        tam ekran sayfa alanı + üstünde yüzen BottomNav
-    AnimatedOutlet.tsx   animasyonlu <Outlet/>: sekmeler arası yönlü kayma, FrozenOutlet
-    BottomNav.tsx        yüzen kapsül alt menü, layoutId göstergesi, klavye açıkken gizlenir
+    AnimatedOutlet.tsx   animasyonlu <Outlet/>: sekmeler arası yönlü kayma, alt sayfalara "derinlik" geçişi, FrozenOutlet, KEEP_VIEW
+    BottomNav.tsx        yüzen kapsül alt menü, layoutId göstergesi; klavye açıkken ve sekme olmayan sayfalarda gizlenir
     Page.tsx             sayfa iskeleti: sabit başlık + sırayla (stagger) beliren içerik
     EmptyState.tsx       ikon + başlık + açıklamalı boş durum
     ChipPicker.tsx       kayan göstergeli tek seçimli chip'ler; tone 'accent' | 'rest'; value null olabilir
     RestTimePicker.tsx   büyük mavi m:ss göstergesi, ±15 sn yuvarlak butonlar, hazır süre chip'leri (0–600 sn)
     ExerciseFormSheet.tsx HeroUI Drawer tabanlı alt panel: egzersiz ekleme/düzenleme
+    ExercisePickerSheet.tsx şablona egzersiz seçme paneli (arama, filtre, çoklu seçim)
+    SetList.tsx          şablondaki setler: SET | KG | REPS satırları, sola kaydırarak silme, "Add set"
+    ConfirmDeleteButton.tsx iki dokunuşlu silme butonu (iconWhenArmed: sabit genişlik, çöp ikonu)
   pages/
-    WorkoutsPage.tsx     yer tutucu (sıradaki özellik)
+    WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), basılı tutunca silme menüsü
+    WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
     HistoryPage.tsx      yer tutucu
     SettingsPage.tsx     yer tutucu
@@ -117,7 +124,7 @@ wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = 
 
 ```
 Exercise  { id, name, muscleGroup, equipment, defaultRestSec, isCustom }
-Workout   { id, name, exercises: [{ exerciseId, sets, restSec }], createdAt, updatedAt }   // şablon, ör. "Push"
+Workout   { id, name, exercises: [{ exerciseId, sets: [{ weightKg, reps }], restSec }], createdAt, updatedAt }   // şablon, ör. "Push"
 Session   { id, workoutId | null, workoutName, startedAt, finishedAt | null }            // yapılmış bir antrenman
 SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, completedAt }
 ```
@@ -125,6 +132,8 @@ SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, completedAt }
 - **Şablonlar ile yapılmış antrenmanlar ayrıdır.** Bir `Workout`'u düzenlemek ya da silmek geçmişi asla değiştirmemeli.
 - `Session.workoutName`, geçmiş için şablon adının bir **anlık kopyasıdır (snapshot)**.
 - `WorkoutExercise.restSec` şablondaki her egzersiz satırına özeldir. `Exercise.defaultRestSec` sadece başlangıç değeridir.
+- `WorkoutExercise.sets` her set için hedef değerleri tutar (`TemplateSet`). `null` = hedef yok (boş bırakılmış). Set sayısı = dizinin uzunluğu.
+- Bir egzersiz kütüphaneden silinince `deleteExercise` onu bütün şablonlardan da aynı transaction'da çıkarır.
 - **Bütün zaman damgaları epoch milisaniye (`number`) cinsindendir.** Canlı sayaçlar `Date.now() - startedAt` ile hesaplanmalı. `setInterval` tik'lerini saymak yanlış, çünkü arka plandaki sekmeler zamanlayıcıları yavaşlatır.
 - **Şema string'i:** İlk eleman primary key'dir (`++id` = otomatik artan), geri kalanlar indekstir.
 - **`sessions.finishedAt` bilerek indekslenmedi.** IndexedDB `null` değerleri indeksleyemez, yani böyle bir indeks devam eden antrenmanı hiçbir zaman bulamazdı.
@@ -181,13 +190,18 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Liste öğelerinin giriş/çıkışı:** `AnimatePresence` + variants. "Bu değişiklik animasyonlu mu olmalı?" bilgisini **`custom`** ile ilet. Bu bilgi zaten çıkmakta olan öğelere de ulaşır.
 - **Sayı/değer değişimleri:** Elemanı değere göre key'le ve kaydır (`RestTimePicker`).
 - **Mikro etkileşimler:** Chip ve butonlarda `whileTap={{ scale: pressScale }}`. Uzun listelerde her satır için motion bileşeni yerine CSS `active:scale-[0.98]` kullan.
+- **Alt sayfalar (ör. `/workouts/3`):** Alt menü gizlenir, sayfa sağdan gelir (`AnimatedOutlet` derinlik geçişi). Ana aksiyon (Save) sayfanın sonunda **sabit bir alt bar**da durur: siyah zemin + üstünde geçiş gölgesi. Sayfanın alt boşluğu yoktur, bar safe-area'yı kendisi karşılar.
+- **Sadece adresi değiştirmek:** `navigate(path, { replace: true, state: KEEP_VIEW })` sayfa geçişi olmadan URL'yi günceller (ör. yeni şablon ilk kaydedilince `/workouts/new` → `/workouts/5`).
+- **Kaydırarak silme:** Motion `drag="x"` + `dragDirectionLock`, arkada kırmızı çöp alanı (`SetList`).
+- **Basılı tutma menüsü:** `useLongPress` + portal: ekran kararır, kartın kopyası yerinden büyüyerek kalkar, altında aksiyon (`WorkoutsPage`).
 
 **Kullanıcının tasarım kararları (geri alma):**
 - **Alt menü yüzüyor:** Kapsül şeklinde (`rounded-full`), yanlardan 20px, alttan 20px + `env(safe-area-inset-bottom)` boşluklu. Açılışta aşağıdan kayarak geliyor. **Klavye açıkken gizleniyor.**
 - **Sayfa başlıkları sabit:** Kendilerine ait bir animasyonları yok. Telefonda yatay kaymayla karşılaştırıldı, sabit seçildi. Büyük başlıklarda dikey "zıplama" yok.
 - **Listeler sade:** Ör. Egzersizler listesinde her satırda mola süresi yok. Mola süresi sadece düzenlendiği ya da aktif olarak geri saydığı yerde gösterilir.
 - **Chip'ler:** Mobilde kısa seçenek listeleri için açılır liste yerine chip kullanılıyor (kas grubu, ekipman).
-- **Silme:** Geri alınamayan işlemler iki dokunuş ister ("Delete" → "Tap again to delete").
+- **Silme:** Geri alınamayan işlemler iki dokunuş ister ("Delete" → "Tap again to delete"). Küçük butonlarda genişlik sabit kalır, ikinci durumda çöp ikonu gösterilir.
+- **Şablon düzenleyici:** Save sayfada kalır ("Saved" gösterir). Şablon silme listede karta basılı tutarak yapılır, düzenleyicide Delete yok. Kaydedilmemiş değişiklikle çıkarken ortada bir `AlertDialog` sorar. Setler sola kaydırılarak silinir (satırda "×" yok). Kapalı egzersiz kartında: ad, ekipman, set sayısı ve mavi mola hapı (kg/tekrar yok). Mola hapı küçük bir alt panelde `RestTimePicker` açar.
 - **Otomatik odak yok:** Bir panel açılınca inputlara otomatik odak verilmez, çünkü klavyeyi açıyor.
 
 **Performans kuralları (Egzersizler sayfasında zor yoldan öğrenildi):**
@@ -282,19 +296,17 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - #6 arayüz iskeleti (router, menü, geçişler)
 - #7 yüzen menü + sabit başlıklar
 - #8 Egzersizler sayfası (kütüphane, arama, filtre, ekle/düzenle paneli, RestTimePicker)
+- #9 CLAUDE.md
+- #10 antrenman şablonları (liste, düzenleyici, set hedefleri, mola hapı, basılı tutarak silme)
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 
-1. **Antrenman şablonları (Workouts sayfası):**
-   - "Push" gibi şablonlar oluşturma, yeniden adlandırma, silme
-   - kütüphaneden egzersiz seçme
-   - her satır için set sayısı ve mola süresi (`RestTimePicker`)
-   - egzersizleri yeniden sıralama (sürükleyerek ya da yukarı/aşağı, layout animasyonlarıyla)
+1. **Şablonda egzersizleri sürükleyerek yeniden sıralama** (Motion `Reorder`, sadece tutamaktan sürükleme, layout animasyonları).
 2. **Canlı antrenman:**
    - bir şablonu başlatınca `Session` oluşur
    - geçen süre `startedAt`'ten hesaplanır
    - her set için kg × tekrar kaydı (`SetLog`)
-   - her egzersizde geçen seferki değerler gösterilir
+   - her egzersizde geçen seferki değerler gösterilir ("Previous" sütunu burada, şablonda değil)
    - her setten sonra mavi mola geri sayımı. **Mola süresi antrenman SIRASINDA da değiştirilebilmeli** (`RestTimePicker`'ı yeniden kullan)
    - mola bitince titreşim (`navigator.vibrate`)
    - Wake Lock API ile ekranın açık tutulması
