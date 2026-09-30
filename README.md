@@ -10,6 +10,10 @@ Personal, offline-first bodybuilding workout tracker. Installable PWA, built for
 - `vite-plugin-pwa` for the service worker and manifest
 - Cloudflare Workers (static assets) for hosting
 
+## Requirements
+
+Node.js 22 (pinned in `.nvmrc`, which CI uses too).
+
 ## Scripts
 
 | Command | What it does |
