@@ -1,230 +1,310 @@
 # CLAUDE.md — Gym Tracker
 
-Personal, offline-first **bodybuilding workout tracker**, built as an installable **PWA for Android**, used by a single person (the repo owner). There is **no backend**: all data lives on the phone in IndexedDB.
+Kişisel, **offline-first** bir **vücut geliştirme antrenman takip uygulaması**. **Android** için yüklenebilir bir **PWA** olarak geliştiriliyor ve tek bir kişi (repo sahibi) tarafından kullanılıyor. **Backend yok**: bütün veriler telefonda, IndexedDB'de duruyor.
 
-- Repo: `CGNN12/gym-tracker` (private). Live site: https://gym-tracker.cagannergis.workers.dev (auto-deployed from `main`).
-- UI language: **English** (UI text, exercise names, code, identifiers, code comments).
-- Talk to the user in **Turkish**. **Commit messages and PR titles/descriptions are written in Turkish.** Conventional-commit prefixes (`feat:`, `fix:`, `ci:`, `docs:`, `chore:`) stay in English.
-
----
-
-## 1. Working agreement (read first — these are hard rules)
-
-The user is a **junior developer** who reviews and merges every PR. These rules came from explicit user feedback:
-
-1. **Never start writing code or changing files until the user explicitly says to start** ("başla", "onay", "yap"…). Answering your questions or agreeing with an idea is *not* approval. First propose a short plan (what, which files, why), then wait.
-2. **Every task gets its own branch and its own PR. Never commit work directly to `main`.** Branch from an up-to-date `main` (`git switch main && git pull --ff-only`). Naming: `feat/…`, `fix/…`, `ci/…`, `docs/…`, `chore/…`.
-3. **The user reviews and merges. You never merge, never enable auto-merge.** After opening a PR, stop and wait for "merge ettim".
-4. **Keep PRs small and single-topic.** If a task is big, propose splitting it (e.g. "app shell" and "Exercises page" were two PRs).
-5. **UI/design changes need design approval *before* the PR is opened.** Run the app, let the user try it **on their phone** (see §8), iterate on their feedback, and only commit/open the PR after they say it's good.
-6. **Explain the *why*.** PR descriptions (Turkish) should include: what changed, a suggested file reading order, the non-obvious decisions and the reasoning, contrast/perf numbers where relevant, and exactly how it was tested (and what could *not* be tested). Be clear and friendly, not condescending.
-7. **Report honestly.** If something failed or couldn't be verified, say so. If you find something unexpected (stray commits, unknown branches, uncommitted changes), stop and tell the user before acting on it.
-8. **Deploys only ever come from `main` via CD.** Never run `wrangler deploy` by hand and don't re-add an `npm run deploy` script (it was removed on purpose after an accidental deploy from a feature branch).
-9. **Never handle secrets.** The Cloudflare API token and account ID live only in GitHub repo secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`). Don't ask the user to paste them into chat or files. You may check that they exist with `gh secret list` (names only).
+- Repo: `CGNN12/gym-tracker` (private). Canlı site: https://gym-tracker.cagannergis.workers.dev (`main`'den otomatik deploy edilir).
+- Uygulama dili **İngilizce**: arayüz metinleri, egzersiz adları, kod, isimlendirmeler ve kod içi yorumlar.
+- Kullanıcıyla **Türkçe** konuş. **Commit mesajları, PR başlıkları ve PR açıklamaları Türkçe yazılır.** Conventional-commit önekleri (`feat:`, `fix:`, `ci:`, `docs:`, `chore:`) İngilizce kalır.
 
 ---
 
-## 2. Tech stack
+## 1. Çalışma kuralları (önce bunu oku, bunlar kesin kurallar)
 
-| Area | Choice | Notes |
+Kullanıcı her PR'ı kendisi review edip merge eden bir **junior developer**. Bu kurallar kullanıcının açık geri bildirimlerinden çıktı:
+
+1. **Kullanıcı açıkça "başla" demeden koda dokunma, dosya değiştirme.** "Onay", "yap" gibi açık bir ifade gerekir. Sorularına cevap vermesi ya da bir fikre katılması onay değildir. Önce kısa bir plan sun (ne yapılacak, hangi dosyalar, neden), sonra bekle.
+2. **Her iş kendi branch'inde ve kendi PR'ında yapılır. `main`'e asla doğrudan iş commit'lenmez.**
+   - Güncel `main`'den branch aç: `git switch main && git pull --ff-only`.
+   - İsimlendirme: `feat/…`, `fix/…`, `ci/…`, `docs/…`, `chore/…`.
+3. **Review'u ve merge'ü kullanıcı yapar.** Sen asla merge etmezsin, auto-merge'ü açmazsın. PR'ı açtıktan sonra dur ve "merge ettim" demesini bekle.
+4. **PR'ları küçük ve tek konulu tut.** İş büyükse bölmeyi öner. Örneğin "arayüz iskeleti" ile "Egzersizler sayfası" iki ayrı PR oldu.
+5. **Arayüz/tasarım değişikliklerinde tasarım onayı PR açılmadan *önce* alınır.**
+   - Uygulamayı çalıştır ve kullanıcının **telefonunda** denemesini sağla (bkz. §9).
+   - Geri bildirimlerine göre düzelt.
+   - "Uygun" dedikten sonra commit at ve PR'ı aç.
+6. **"Neden"i açıkla.** Türkçe PR açıklamaları şunları içermeli:
+   - ne değişti
+   - dosyaların önerilen okuma sırası
+   - açık olmayan kararlar ve gerekçeleri
+   - gerekiyorsa kontrast ve performans ölçümleri
+   - nasıl test edildiği ve **neyin test edilemediği**
+
+   Anlaşılır ve samimi ol, tepeden bakma.
+7. **Dürüst raporla.** Bir şey başarısız olduysa ya da doğrulanamadıysa bunu söyle. Beklenmedik bir şey bulursan (tanımadığın commit'ler, bilinmeyen branch'ler, commit'lenmemiş değişiklikler) işlem yapmadan önce dur ve kullanıcıya haber ver.
+8. **Deploy sadece `main`'den, CD ile yapılır.**
+   - `wrangler deploy`'u asla elle çalıştırma.
+   - `npm run deploy` script'ini geri ekleme. Bir feature branch'ten yanlışlıkla deploy yapıldıktan sonra bilerek kaldırıldı.
+9. **Secret'lara asla dokunma.**
+   - Cloudflare API token'ı ve account ID sadece GitHub repo secret'larında durur: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+   - Kullanıcıdan bunları sohbete ya da bir dosyaya yapıştırmasını isteme.
+   - Var olup olmadıklarını `gh secret list` ile kontrol edebilirsin. Bu komut sadece isimleri gösterir.
+
+---
+
+## 2. Teknoloji yığını
+
+| Alan | Seçim | Notlar |
 | --- | --- | --- |
-| Framework | React 19 + TypeScript 6 + Vite 8 | `npm create vite` react-ts template as base |
-| UI library | **HeroUI v3** (`@heroui/react`, `@heroui/styles`) | NextUI was renamed HeroUI; **v3 is very different from v2** (see §6). No Provider needed |
-| Styling | Tailwind CSS v4 (`@tailwindcss/vite`) | Tokens come from HeroUI CSS variables, overridden in `src/theme.css` |
-| Animation | **Motion** (`motion`, import from `motion/react`) | Shared tokens in `src/lib/motion.ts` |
-| Data | Dexie 4 (IndexedDB) + `dexie-react-hooks` (`useLiveQuery`) | Offline-first, no server |
-| Routing | React Router 7 — import from **`react-router`** (not `react-router-dom`) | `BrowserRouter` in `main.tsx` |
-| Icons | `@gravity-ui/icons` | Same set HeroUI's docs use. Check a name exists: `ls node_modules/@gravity-ui/icons/<Name>.js` (e.g. there is no `Dumbbell`) |
-| PWA | `vite-plugin-pwa` (autoUpdate SW, manifest) + `@vite-pwa/assets-generator` | Icons generated from `public/favicon.svg` |
-| Hosting | Cloudflare Workers, static assets only (`wrangler.jsonc`, SPA fallback) | Deployed by CI |
-| Lint | oxlint | Includes React hooks rules (e.g. flags `setState` in effects, reassigning vars during render) |
-| Node | 22 (`.nvmrc`) | CI uses the same file |
+| Framework | React 19 + TypeScript 6 + Vite 8 | Temel olarak `npm create vite` react-ts şablonu |
+| UI kütüphanesi | **HeroUI v3** (`@heroui/react`, `@heroui/styles`) | NextUI'ın yeni adı HeroUI. **v3, v2'den çok farklı** (bkz. §8). Provider gerekmez |
+| Stil | Tailwind CSS v4 (`@tailwindcss/vite`) | Renk değişkenleri HeroUI'den gelir, `src/theme.css`'te ezilir |
+| Animasyon | **Motion** (`motion`, import yolu `motion/react`) | Ortak ayarlar `src/lib/motion.ts`'te |
+| Veri | Dexie 4 (IndexedDB) + `dexie-react-hooks` (`useLiveQuery`) | Offline-first, sunucu yok |
+| Yönlendirme | React Router 7. Import yolu **`react-router`** (`react-router-dom` değil) | `BrowserRouter` `main.tsx`'te |
+| İkonlar | `@gravity-ui/icons` | HeroUI dokümanlarının kullandığı set. Bir ismin var olup olmadığını kontrol et: `ls node_modules/@gravity-ui/icons/<İsim>.js` (ör. `Dumbbell` yok) |
+| PWA | `vite-plugin-pwa` (autoUpdate service worker, manifest) + `@vite-pwa/assets-generator` | İkonlar `public/favicon.svg`'den üretilir |
+| Hosting | Cloudflare Workers, sadece statik dosyalar (`wrangler.jsonc`, SPA yönlendirmesi) | CI tarafından deploy edilir |
+| Lint | oxlint | React hook kurallarını da içerir. Ör. effect içinde senkron `setState`'i ve render sırasında değişken yeniden atamayı yakalar |
+| Node | 22 (`.nvmrc`) | CI da aynı dosyayı kullanır |
 
 ---
 
-## 3. Commands
+## 3. Komutlar
 
 ```bash
-npm run dev                  # dev server (http://localhost:5173)
-npm run build                # tsc -b (type-check) + vite build → dist/
-npm run preview              # serve the production build (http://localhost:4173)
+npm run dev                  # geliştirme sunucusu (http://localhost:5173)
+npm run build                # tsc -b (tip kontrolü) + vite build → dist/
+npm run preview              # production build'i sunar (http://localhost:4173)
 npm run lint                 # oxlint
-npm run generate-pwa-assets  # regenerate PWA icons from public/favicon.svg
+npm run generate-pwa-assets  # PWA ikonlarını public/favicon.svg'den yeniden üretir
 ```
 
-Before every commit: `npm run build` **and** `npm run lint` must be clean (no warnings).
+Her commit'ten önce `npm run build` **ve** `npm run lint` temiz geçmeli. Uyarı da olmamalı.
 
 ---
 
-## 4. Project structure
+## 4. Proje yapısı
 
 ```
 src/
   main.tsx               BrowserRouter + MotionConfig(reducedMotion="user") + requestPersistentStorage()
-  App.tsx                Routes: layout route <AppLayout> → /workouts /exercises /history /settings; "/" and "*" → /workouts
-  navigation.ts          TABS (order drives page-transition direction) + tabIndexOf()
-  index.css              imports: tailwindcss → @heroui/styles → theme.css → heroui-fixes.css (ORDER MATTERS)
-  theme.css              black/white/green/blue theme (HeroUI variable overrides) + Tailwind `rest` color + placeholder fix
-  heroui-fixes.css       targeted fixes for HeroUI bugs (currently: Drawer drag-dismiss exit animation)
+  App.tsx                Route'lar: <AppLayout> layout route'u → /workouts /exercises /history /settings; "/" ve "*" → /workouts
+  navigation.ts          TABS (sırası sayfa geçiş yönünü belirler) + tabIndexOf()
+  index.css              import sırası: tailwindcss → @heroui/styles → theme.css → heroui-fixes.css (SIRA ÖNEMLİ)
+  theme.css              siyah/beyaz/yeşil/mavi tema (HeroUI değişkenlerinin ezilmesi) + Tailwind `rest` rengi + placeholder düzeltmesi
+  heroui-fixes.css       HeroUI hataları için hedefli düzeltmeler (şu an: Drawer'ın sürükleyerek kapatılınca çıkış animasyonu)
   db/
     types.ts             Exercise, Workout, WorkoutExercise, Session, SetLog, MUSCLE_GROUPS, EQUIPMENT
-    db.ts                Dexie schema v1, first-run seed, requestPersistentStorage()
-    seedExercises.ts     105 English exercises with default rest times
+    db.ts                Dexie şeması v1, ilk açılışta seed, requestPersistentStorage()
+    seedExercises.ts     varsayılan mola süreleriyle 105 İngilizce egzersiz
   lib/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
-    format.ts            formatDuration(sec) → "m:ss"
-    useKeyboardOpen.ts   true while a text field is focused (≈ on-screen keyboard open)
+    format.ts            formatDuration(sn) → "m:ss"
+    useKeyboardOpen.ts   bir yazı alanı odaktayken true (≈ ekran klavyesi açık)
   components/
-    AppLayout.tsx        full-screen page area + floating BottomNav on top
-    AnimatedOutlet.tsx   animated <Outlet/>: directional slide between tabs, FrozenOutlet
-    BottomNav.tsx        floating pill tab bar, layoutId indicator, hides while keyboard is open
-    Page.tsx             page shell: static title + staggered children
-    EmptyState.tsx       icon + title + description placeholder
-    ChipPicker.tsx       single-choice pill chips with sliding highlight; tone 'accent' | 'rest'; value may be null
-    RestTimePicker.tsx   big blue m:ss readout, ±15s round buttons, preset chips (0–600s)
-    ExerciseFormSheet.tsx HeroUI Drawer bottom sheet: create/edit exercise
+    AppLayout.tsx        tam ekran sayfa alanı + üstünde yüzen BottomNav
+    AnimatedOutlet.tsx   animasyonlu <Outlet/>: sekmeler arası yönlü kayma, FrozenOutlet
+    BottomNav.tsx        yüzen kapsül alt menü, layoutId göstergesi, klavye açıkken gizlenir
+    Page.tsx             sayfa iskeleti: sabit başlık + sırayla (stagger) beliren içerik
+    EmptyState.tsx       ikon + başlık + açıklamalı boş durum
+    ChipPicker.tsx       kayan göstergeli tek seçimli chip'ler; tone 'accent' | 'rest'; value null olabilir
+    RestTimePicker.tsx   büyük mavi m:ss göstergesi, ±15 sn yuvarlak butonlar, hazır süre chip'leri (0–600 sn)
+    ExerciseFormSheet.tsx HeroUI Drawer tabanlı alt panel: egzersiz ekleme/düzenleme
   pages/
-    WorkoutsPage.tsx     placeholder (next feature)
-    ExercisesPage.tsx    exercise library: search, muscle filter, sectioned animated list, add/edit sheet
-    HistoryPage.tsx      placeholder
-    SettingsPage.tsx     placeholder
-.github/workflows/ci.yml CI (lint+build) on PRs & main; CD (deploy) on push to main
-wrangler.jsonc           static-assets Worker, not_found_handling = single-page-application
+    WorkoutsPage.tsx     yer tutucu (sıradaki özellik)
+    ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
+    HistoryPage.tsx      yer tutucu
+    SettingsPage.tsx     yer tutucu
+.github/workflows/ci.yml PR'larda ve main'de CI (lint + build); main'e push'ta CD (deploy)
+wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = single-page-application
 ```
 
-`.claude/` (e.g. `launch.json` for the preview tools) is **local only** — it is excluded via `.git/info/exclude`; don't commit it.
+`.claude/` klasörü (ör. önizleme araçları için `launch.json`) **sadece yerelde** durur. `.git/info/exclude` ile hariç tutuluyor, commit'leme.
 
 ---
 
-## 5. Data model & database rules (`src/db`)
+## 5. Veri modeli ve veritabanı kuralları (`src/db`)
 
 ```
 Exercise  { id, name, muscleGroup, equipment, defaultRestSec, isCustom }
-Workout   { id, name, exercises: [{ exerciseId, sets, restSec }], createdAt, updatedAt }   // template, e.g. "Push"
-Session   { id, workoutId | null, workoutName, startedAt, finishedAt | null }            // a performed workout
+Workout   { id, name, exercises: [{ exerciseId, sets, restSec }], createdAt, updatedAt }   // şablon, ör. "Push"
+Session   { id, workoutId | null, workoutName, startedAt, finishedAt | null }            // yapılmış bir antrenman
 SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, completedAt }
 ```
 
-- **Templates and performed sessions are separate.** Editing/deleting a `Workout` must never rewrite history.
-- `Session.workoutName` is a **snapshot** of the template name for history.
-- `WorkoutExercise.restSec` is per template slot; `Exercise.defaultRestSec` is only the initial value.
-- **All timestamps are epoch milliseconds (`number`).** Live timers must be computed as `Date.now() - startedAt` (never by counting `setInterval` ticks — background tabs throttle timers).
-- Schema string: first entry is the primary key (`++id` = auto-increment), the rest are indexes. `sessions.finishedAt` is **deliberately not indexed** (IndexedDB can't index `null`, so an index could never find the in-progress session).
-- `[exerciseId+completedAt]` compound index exists for "what did I lift last time on this exercise?".
-- **Schema changes: add `db.version(2).stores(...).upgrade(...)`. Never edit `version(1)`** — that would break existing data on the phone.
-- `db.on('populate')` seeds exercises once, on first DB creation only.
-- Seed exercises have `isCustom: false` and cannot be deleted (only edited); user-created ones have `isCustom: true`.
-- Duplicate exercise names are rejected case-insensitively (see `ExerciseFormSheet`).
-- Use `useLiveQuery` for reads in components (auto-updates on writes). `undefined` means "still loading".
+- **Şablonlar ile yapılmış antrenmanlar ayrıdır.** Bir `Workout`'u düzenlemek ya da silmek geçmişi asla değiştirmemeli.
+- `Session.workoutName`, geçmiş için şablon adının bir **anlık kopyasıdır (snapshot)**.
+- `WorkoutExercise.restSec` şablondaki her egzersiz satırına özeldir. `Exercise.defaultRestSec` sadece başlangıç değeridir.
+- **Bütün zaman damgaları epoch milisaniye (`number`) cinsindendir.** Canlı sayaçlar `Date.now() - startedAt` ile hesaplanmalı. `setInterval` tik'lerini saymak yanlış, çünkü arka plandaki sekmeler zamanlayıcıları yavaşlatır.
+- **Şema string'i:** İlk eleman primary key'dir (`++id` = otomatik artan), geri kalanlar indekstir.
+- **`sessions.finishedAt` bilerek indekslenmedi.** IndexedDB `null` değerleri indeksleyemez, yani böyle bir indeks devam eden antrenmanı hiçbir zaman bulamazdı.
+- `[exerciseId+completedAt]` bileşik indeksi, "bu egzersizde geçen sefer ne kaldırdım?" sorusu için var.
+- **Şema değişikliği: `db.version(2).stores(...).upgrade(...)` ekle. `version(1)`'i asla düzenleme.** Aksi halde telefondaki mevcut veriler bozulur.
+- `db.on('populate')` egzersizleri sadece bir kez, veritabanı ilk oluşturulduğunda yükler.
+- **Hazır ve özel egzersizler:** Hazır egzersizler `isCustom: false` ile gelir ve silinemez, sadece düzenlenebilir. Kullanıcının eklediği egzersizlerde `isCustom: true` olur.
+- Aynı isimli egzersizler büyük/küçük harfe bakılmadan reddedilir (bkz. `ExerciseFormSheet`).
+- Bileşenlerde veri okumak için `useLiveQuery` kullan. Veri değişince otomatik güncellenir. `undefined` dönmesi "hâlâ yükleniyor" demektir.
 
 ---
 
-## 6. Theme, colors & contrast (non-negotiable)
+## 6. Tema, renkler ve kontrast (pazarlık konusu değil)
 
-User requirement: **black background, bright white text, logo green accent; there must be no readability problems at all.** Colors are defined as HeroUI CSS variables in `src/theme.css` under `.dark, [data-theme="dark"]` (the app is always dark: `<html class="dark" data-theme="dark">`).
+Kullanıcının isteği: **siyah zemin, bembeyaz yazılar, logodaki yeşil vurgu rengi; hiçbir şekilde okuma zorluğu olmamalı.**
+- Renkler, HeroUI CSS değişkenleri olarak `src/theme.css`'te `.dark, [data-theme="dark"]` altında tanımlı.
+- Uygulama her zaman koyu temada çalışıyor: `<html class="dark" data-theme="dark">`.
 
-| Role | Value | Rule |
+| Rol | Değer | Kural |
 | --- | --- | --- |
 | background / foreground | `#000000` / `#ffffff` | 21:1 |
-| surface / overlay | `#121212` / `#1a1a1a` | white text ≥17:1 |
-| muted (secondary text) | `#b3b3b3` | ≥8.3:1 everywhere |
-| **accent = green (act / complete)** | `#22c55e` | **text on green is BLACK** (9.2:1); white would be 2.3:1 |
-| accent-soft-foreground | `#4ade80` | green text on dark tints |
-| **rest = blue (wait / rest / time)** | `oklch(0.6204 0.195 253.83)` ≈ `#0485f7` (HeroUI's original blue, kept exactly on purpose) | **text/icons on solid blue are BLACK** (5.7:1); blue text on dark uses `rest-soft-foreground` `#93c5fd` (≥9.6:1) |
-| danger | `#dc2626` + white text (4.83:1, AA) | **User explicitly chose to keep this — don't re-raise it** |
+| surface / overlay | `#121212` / `#1a1a1a` | beyaz yazı ≥17:1 |
+| muted (ikincil yazı) | `#b3b3b3` | her zeminde ≥8.3:1 |
+| **accent = yeşil (yap / tamamla)** | `#22c55e` | **yeşil üstündeki yazı SİYAH** (9.2:1). Beyaz olsaydı 2.3:1 kalırdı |
+| accent-soft-foreground | `#4ade80` | koyu, yeşil tonlu zeminlerdeki yeşil yazı |
+| **rest = mavi (bekle / mola / süre)** | `oklch(0.6204 0.195 253.83)` ≈ `#0485f7` | HeroUI'nin orijinal mavisi, bilerek aynen korunuyor. **Dolu mavi üstündeki yazı ve ikonlar SİYAH** (5.7:1). Koyu zeminde mavi yazı için `rest-soft-foreground` `#93c5fd` (≥9.6:1) |
+| danger | `#dc2626` + beyaz yazı (4.83:1, AA) | **Kullanıcı bilerek böyle bıraktı, tekrar gündeme getirme** |
 | danger-soft-foreground | `#fca5a5` | ≥8.8:1 |
-| fields | bg `#171717`, border `#737373` 1px, placeholder `#a3a3a3` (7.1:1) | |
+| form alanları | zemin `#171717`, 1px kenarlık `#737373`, placeholder `#a3a3a3` (7.1:1) | |
 
-- Tailwind utilities for the custom blue: `bg-rest`, `text-rest-foreground`, `bg-rest-soft`, `text-rest-soft-foreground` (registered with `@theme inline` at the bottom of `theme.css`).
-- **Color meaning is consistent:** green = do/complete/primary action, blue = rest timers & durations. Don't use blue decoratively.
-- Targets: body text **AAA ≥7:1**, never below **4.5:1**; UI boundaries/icons ≥3:1.
-- **Measure, don't guess.** HeroUI "soft" variants are semi-transparent layers, so check the *rendered* colors in the browser (composite the backgrounds, then compute WCAG contrast). Put a contrast table in UI PRs.
-- Known gotcha: Tailwind's default placeholder is "text color at 50%" (5.3:1). `theme.css` forces all `input/textarea::placeholder` to `--field-placeholder`.
-- Browser/PWA chrome color is `#000000` (`index.html` theme-color, manifest theme/background).
-
----
-
-## 7. Motion & UI guidelines
-
-The user **loves smooth animation** — it's a first-class requirement in every UI PR — but it must stay **smooth on a mid-range Android phone**.
-
-**Use the shared tokens** from `src/lib/motion.ts` (`spring.snappy` for small UI, `spring.smooth` for pages/sheets, `spring.bouncy` only for celebratory moments). `MotionConfig reducedMotion="user"` is set globally — keep respecting `prefers-reduced-motion`.
-
-**Established patterns (reuse them):**
-- Sliding selection highlight = one shared element with `layoutId` (BottomNav, ChipPicker). Use `useId()` for per-instance layoutIds.
-- Page transitions: `AnimatedOutlet` slides pages horizontally in tab order (+48px from the right/left) and fades; each page is `absolute inset-0` with its own scroll. `FrozenOutlet` keeps a leaving page's content.
-- Enter/exit of list items: `AnimatePresence` + variants; pass "should this animate?" via **`custom`** (it reaches already-exiting children too).
-- Number/value changes: key the element by value and slide it (`RestTimePicker`).
-- Micro-interactions: `whileTap={{ scale: pressScale }}` on chips/buttons; for long lists use CSS `active:scale-[0.98]` instead of a motion component per row.
-
-**User taste decisions (don't undo):**
-- **Bottom nav floats**: pill shape (`rounded-full`), 20px side margin, 20px + `env(safe-area-inset-bottom)` bottom margin; slides in on load; **hides while the keyboard is open**.
-- **Page titles are static** — no animation of their own (compared on the phone vs. a horizontal slide; static won). No vertical "bounce" on big headings.
-- **Lists stay minimal** — e.g. no rest times on every Exercises row. Show rest only where it is edited or actively counting down.
-- Chips instead of dropdowns for short option sets on mobile (muscle group, equipment).
-- Destructive actions take two taps ("Delete" → "Tap again to delete").
-- No auto-focus on inputs when a sheet opens (it pops the keyboard).
-
-**Performance rules (learned the hard way on the Exercises page):**
-- Don't mount 100+ animated rows during a page transition — render the first ~12, add the rest after ~350ms (`FIRST_PAINT_ROWS`/`WARMUP_MS` pattern).
-- **No layout animations on every keystroke** (search). Layout-animate only discrete changes like filter taps. Use `useDeferredValue` for search input → list.
-- `memo` list rows and keep callbacks stable with `useCallback`.
-- **Avoid `backdrop-blur` on sticky/scrolling elements and full-screen backdrops** (Drawer backdrop is opaque, not "blur").
-- Judge performance on the **production build** (`npm run preview`), not the dev server (React dev mode + StrictMode is much slower).
-
-**Mobile specifics:**
-- `index.html` viewport has `viewport-fit=cover` (safe-area insets) and `interactive-widget=resizes-content` (the layout shrinks when the keyboard opens, so bottom sheets sit above it and stay scrollable).
-- Bottom sheets use **HeroUI `Drawer`** (drag handle, drag-to-dismiss, scrollable body) — see `ExerciseFormSheet.tsx`. Body content scrolls; drag works from handle/header/footer.
+- **Mavi için Tailwind sınıfları:** `bg-rest`, `text-rest-foreground`, `bg-rest-soft`, `text-rest-soft-foreground`. `theme.css`'in en altında `@theme inline` ile kaydedildiler.
+- **Renklerin anlamı tutarlı:** Yeşil = yap/tamamla/ana aksiyon, mavi = mola sayaçları ve süreler. Maviyi süs olarak kullanma.
+- **Hedefler:** Metinde **AAA ≥7:1**, asla **4.5:1**'in altına düşme. Arayüz kenarlıkları ve ikonlar için ≥3:1.
+- **Tahmin etme, ölç.** HeroUI'nin "soft" varyantları yarı saydam katmanlar. Bu yüzden kontrastı tarayıcıda *render edilmiş* renkler üzerinden kontrol et: arka planları üst üste bindir, sonra WCAG kontrastını hesapla. Arayüz PR'larına kontrast tablosu koy.
+- **Bilinen tuzak:** Tailwind'in varsayılan placeholder rengi "yazı renginin %50'si" (5.3:1). `theme.css` bütün `input/textarea::placeholder`'ları `--field-placeholder` rengine zorluyor.
+- **Tarayıcı ve PWA rengi:** `#000000` (`index.html` theme-color, manifest theme/background).
 
 ---
 
-## 8. HeroUI v3 notes
+## 7. Animasyon ve arayüz kuralları
 
-- v3 uses **compound components** (`Card.Header`, `Modal.Backdrop > Modal.Container > Modal.Dialog`, `Drawer.Backdrop > Drawer.Content > Drawer.Dialog`, `Select.Trigger/Popover` + `ListBox.Item`, `SearchField.Group/Input/ClearButton`, `NumberField.Group/Input/…`). Built on React Aria: use `onPress`, `isDisabled`, `isOpen/onOpenChange`, `slot="close"`.
-- **Don't write v3 APIs from memory.** Read the docs first: `https://heroui.com/react/llms.txt` (index) or `https://heroui.com/react/llms-full.txt` (full, ~5.6 MB — download it to the scratchpad and extract the relevant `<page url="/en/docs/react/components/…">` block). The installed sources in `node_modules/@heroui/react/dist/components/*` and `node_modules/@heroui/styles/dist/components/*.css` are the ground truth.
-- Button variants: `primary` (default), `secondary`, `tertiary`, `outline`, `ghost`, `danger`, `danger-soft`. Chip colors: `accent`, `default`, `success`, `warning`, `danger`; variants `primary|secondary|tertiary|soft`.
-- Bottom nav uses `NavLink` (real links, `aria-current`, back button works), **not** HeroUI `Tabs` (those are for in-page tabs).
-- Known HeroUI bugs and our fixes live in `src/heroui-fixes.css` (currently: after drag-to-dismiss the Drawer vanished instantly because an inline `transition: none` was never cleared — fixed with an `!important` exit transition). If HeroUI fixes it upstream, remove the rule.
+Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ının asli bir parçası, ama **orta seviye bir Android telefonda da akıcı** kalmalı.
+
+**Ortak ayarları kullan (`src/lib/motion.ts`):**
+- `spring.snappy`: küçük arayüz öğeleri
+- `spring.smooth`: sayfalar ve paneller
+- `spring.bouncy`: sadece kutlama anları
+
+`MotionConfig reducedMotion="user"` her yerde ayarlı. `prefers-reduced-motion`'a uymaya devam et.
+
+**Yerleşik kalıplar (bunları yeniden kullan):**
+- **Kayan seçim göstergesi:** `layoutId`'li tek bir paylaşılan eleman (BottomNav, ChipPicker). Her bileşen örneğine ayrı `layoutId` için `useId()` kullan.
+- **Sayfa geçişleri:** `AnimatedOutlet` sayfaları sekme sırasına göre yatay kaydırır (sağdan/soldan +48px) ve soluklaştırır. Her sayfa `absolute inset-0` ve kendi kaydırma alanına sahip. `FrozenOutlet`, çıkan sayfanın içeriğini korur.
+- **Liste öğelerinin giriş/çıkışı:** `AnimatePresence` + variants. "Bu değişiklik animasyonlu mu olmalı?" bilgisini **`custom`** ile ilet. Bu bilgi zaten çıkmakta olan öğelere de ulaşır.
+- **Sayı/değer değişimleri:** Elemanı değere göre key'le ve kaydır (`RestTimePicker`).
+- **Mikro etkileşimler:** Chip ve butonlarda `whileTap={{ scale: pressScale }}`. Uzun listelerde her satır için motion bileşeni yerine CSS `active:scale-[0.98]` kullan.
+
+**Kullanıcının tasarım kararları (geri alma):**
+- **Alt menü yüzüyor:** Kapsül şeklinde (`rounded-full`), yanlardan 20px, alttan 20px + `env(safe-area-inset-bottom)` boşluklu. Açılışta aşağıdan kayarak geliyor. **Klavye açıkken gizleniyor.**
+- **Sayfa başlıkları sabit:** Kendilerine ait bir animasyonları yok. Telefonda yatay kaymayla karşılaştırıldı, sabit seçildi. Büyük başlıklarda dikey "zıplama" yok.
+- **Listeler sade:** Ör. Egzersizler listesinde her satırda mola süresi yok. Mola süresi sadece düzenlendiği ya da aktif olarak geri saydığı yerde gösterilir.
+- **Chip'ler:** Mobilde kısa seçenek listeleri için açılır liste yerine chip kullanılıyor (kas grubu, ekipman).
+- **Silme:** Geri alınamayan işlemler iki dokunuş ister ("Delete" → "Tap again to delete").
+- **Otomatik odak yok:** Bir panel açılınca inputlara otomatik odak verilmez, çünkü klavyeyi açıyor.
+
+**Performans kuralları (Egzersizler sayfasında zor yoldan öğrenildi):**
+- **Geçiş sırasında toplu kurulum yok:** Sayfa geçişi sırasında 100'den fazla animasyonlu satır kurma. İlk ~12 satırı çiz, geri kalanını ~350 ms sonra ekle (`FIRST_PAINT_ROWS` / `WARMUP_MS` kalıbı).
+- **Her tuşta layout animasyonu yok:** Aramada layout animasyonu çalıştırma. Sadece filtreye dokunmak gibi tekil değişikliklerde çalıştır. Arama → liste için `useDeferredValue` kullan.
+- **Gereksiz render yok:** Liste satırlarını `memo` ile sar, callback'leri `useCallback` ile sabit tut.
+- **Blur'dan kaçın:** **Yapışkan veya kayan öğelerde ve tam ekran arka planlarda `backdrop-blur` kullanma.** Drawer arka planı "blur" değil, opak.
+- **Performansı production build'de değerlendir** (`npm run preview`). Geliştirme sunucusu, React'in geliştirme modu ve StrictMode yüzünden çok daha yavaş.
+
+**Mobile özel notlar:**
+- **Viewport ayarları:** `index.html`'deki viewport'ta iki ayar var:
+  - `viewport-fit=cover`: safe-area boşlukları için
+  - `interactive-widget=resizes-content`: klavye açılınca sayfa yüksekliği küçülür, böylece alt paneller klavyenin üstüne oturur ve kaydırılabilir kalır
+- **Alt paneller:** **HeroUI `Drawer`** kullanılıyor (tutamak, sürükleyerek kapatma, kaydırılabilir gövde). Bkz. `ExerciseFormSheet.tsx`. Gövde içeriği kayar; sürükleme tutamaktan, başlıktan ve alt kısımdan çalışır.
 
 ---
 
-## 9. Verifying changes
+## 8. HeroUI v3 notları
 
-1. `npm run build` + `npm run lint` clean.
-2. Check behaviour in the browser preview (the preview tools use `.claude/launch.json`: `dev`, `dev-lan`, `preview`, `preview-lan`). Use a 375×812 mobile viewport, dark scheme.
-3. Test logic with small in-page scripts (e.g. `await import('/src/db/db.ts')` in the dev server to query Dexie; set React-controlled input values via the native value setter + `input` event).
-4. **Caveat:** when the preview pane is in the background, `requestAnimationFrame` is paused — animations freeze at their first frame, exit animations never finish, and screenshots can time out or show odd tiling. Don't mistake that for app bugs; verify DOM state instead and let the user judge smoothness on the phone.
-5. **Phone testing (for design approval):** run the `dev-lan` config (`vite --host`, port 5173) and/or `preview-lan` (production build, port 4173; rebuild `dist` after changes). The user opens `http://<PC LAN IP>:5173` on the same Wi-Fi (the IP was `192.168.1.208`; re-check with `Get-NetIPAddress` — it can change). Windows Firewall may need the user to allow Node on private networks. Over plain http the PWA install/offline features don't work — that's expected.
-6. Say explicitly in the PR what you could and could not verify.
+- **Compound component yapısı:** v3 **iç içe bileşenler** kullanıyor:
+  - `Card.Header`
+  - `Modal.Backdrop > Modal.Container > Modal.Dialog`
+  - `Drawer.Backdrop > Drawer.Content > Drawer.Dialog`
+  - `Select.Trigger/Popover` + `ListBox.Item`
+  - `SearchField.Group/Input/ClearButton`
+  - `NumberField.Group/Input/…`
+
+  React Aria tabanlı olduğu için `onPress`, `isDisabled`, `isOpen/onOpenChange`, `slot="close"` kullanılır.
+- **v3 API'lerini ezberden yazma, önce dokümana bak:**
+  - Özet: `https://heroui.com/react/llms.txt`
+  - Tamamı: `https://heroui.com/react/llms-full.txt` (~5.6 MB). Scratchpad'e indir ve ilgili `<page url="/en/docs/react/components/…">` bloğunu çıkar.
+  - Kesin kaynak, kurulu paketin kendisi: `node_modules/@heroui/react/dist/components/*` ve `node_modules/@heroui/styles/dist/components/*.css`.
+- **Buton varyantları:** `primary` (varsayılan), `secondary`, `tertiary`, `outline`, `ghost`, `danger`, `danger-soft`.
+- **Chip:** Renkler `accent`, `default`, `success`, `warning`, `danger`. Varyantlar `primary|secondary|tertiary|soft`.
+- **Alt menü:** HeroUI `Tabs` **değil**, `NavLink` kullanıyor. `NavLink` gerçek link üretir, `aria-current` ekler ve geri tuşu doğal çalışır. `Tabs` aynı sayfa içindeki sekmeler için.
+- **Bilinen HeroUI hataları** ve düzeltmelerimiz `src/heroui-fixes.css`'te duruyor.
+  - Şu anki düzeltme: Drawer sürükleyerek kapatıldığında anında kayboluyordu, çünkü satır içi `transition: none` hiç temizlenmiyordu. `!important`'lı bir çıkış geçişiyle düzeltildi.
+  - HeroUI hatayı kendisi düzeltirse bu kuralı kaldır.
+
+---
+
+## 9. Değişiklikleri doğrulama
+
+1. `npm run build` + `npm run lint` temiz olmalı.
+2. **Tarayıcı önizlemesinde davranışı kontrol et.** Önizleme araçları `.claude/launch.json`'daki ayarları kullanır: `dev`, `dev-lan`, `preview`, `preview-lan`. 375×812 mobil görünüm ve koyu tema kullan.
+3. **Mantığı sayfa içi küçük script'lerle test et.** Ör. geliştirme sunucusunda Dexie'yi sorgulamak için `await import('/src/db/db.ts')`. React kontrollü input değerlerini native value setter + `input` event'i ile ayarla.
+4. **Dikkat:** Önizleme paneli arka plandayken `requestAnimationFrame` durur. Sonuçları:
+   - animasyonlar ilk karede donar
+   - çıkış animasyonları hiç bitmez
+   - ekran görüntüleri zaman aşımına uğrayabilir ya da tuhaf şekilde tekrarlanmış görünebilir
+
+   Bunları uygulama hatası sanma. DOM durumunu kontrol et, akıcılığı kullanıcının telefonda değerlendirmesine bırak.
+5. **Telefonda test (tasarım onayı için):**
+   - `dev-lan` ayarını (`vite --host`, port 5173) ve/veya `preview-lan` ayarını (production build, port 4173) çalıştır. `preview-lan` kullanıyorsan değişikliklerden sonra `dist`'i yeniden build et.
+   - Kullanıcı aynı Wi-Fi'da `http://<bilgisayarın yerel IP'si>:5173` adresini açar. IP `192.168.1.208` idi, ama değişebilir, `Get-NetIPAddress` ile tekrar kontrol et.
+   - Windows Güvenlik Duvarı, kullanıcının Node'a özel ağlarda izin vermesini isteyebilir.
+   - Düz `http` üzerinden PWA yükleme ve offline özellikleri çalışmaz. Bu beklenen bir durum.
+6. PR'da neyi doğrulayabildiğini ve neyi **doğrulayamadığını** açıkça yaz.
 
 ---
 
 ## 10. CI/CD
 
 `.github/workflows/ci.yml`:
-- **On every PR to `main`:** `npm ci` → lint → type-check & build (job "Lint & build").
-- **On push to `main` (= every merge) or manual `workflow_dispatch`:** same build, uploads `dist` as an artifact, then job "Deploy to Cloudflare" (`needs: build`, `environment: production`) deploys the *exact* verified build with `cloudflare/wrangler-action`. Deploy is guarded by `if: github.ref == 'refs/heads/main'`.
-- PR runs cancel outdated runs; `main` runs are never cancelled.
-- After a merge you can check the run with `gh run list --branch main`; the live URL is in the repo's *Deployments* (production).
+- **`main`'e açılan her PR'da:** `npm ci` → lint → tip kontrolü ve build ("Lint & build" job'u).
+- **`main`'e her push'ta (yani her merge'de) ya da elle `workflow_dispatch` ile:**
+  1. Aynı build çalışır ve `dist` artifact olarak yüklenir.
+  2. "Deploy to Cloudflare" job'u (`needs: build`, `environment: production`), doğrulanmış build'in *aynısını* `cloudflare/wrangler-action` ile deploy eder.
+  3. Deploy, `if: github.ref == 'refs/heads/main'` ile korunuyor.
+- **İptal kuralı:** PR'larda eski çalışmalar iptal edilir, `main`'deki çalışmalar asla iptal edilmez.
+- **Merge sonrası kontrol:** Çalışmayı `gh run list --branch main` ile kontrol edebilirsin. Canlı adres repodaki *Deployments* (production) bölümünde.
 
 ---
 
-## 11. Environment gotchas (Windows)
+## 11. Ortam tuzakları (Windows)
 
-- Shells: PowerShell 5.1 is primary; a Git Bash tool is also available. Paths contain a space and a Turkish character (`Antrenman Takip Uygulaması`) — always quote them.
-- **Running Vite dev/preview servers lock `node_modules` binaries** → `npm ci` fails with `EPERM`. Stop the preview servers first.
-- `.gitattributes` enforces LF. If `git status` shows modified files with an empty `git diff`, it's only CRLF churn from editors — restore them with `git checkout -- <file>`.
-- PRs are squash-merged on GitHub, so after merge `git branch -d` refuses; confirm the PR is `MERGED` (`gh pr list --state merged`) before deleting with `-D`.
+- **Kabuklar ve yollar:** PowerShell 5.1 ana kabuk, bir Git Bash aracı da mevcut. Proje yolunda boşluk ve Türkçe karakter var (`Antrenman Takip Uygulaması`), yolları her zaman tırnak içine al.
+- **Çalışan Vite dev/preview sunucuları `node_modules`'daki dosyaları kilitler.** Bu yüzden `npm ci` `EPERM` hatasıyla başarısız olur. Önce önizleme sunucularını durdur.
+- **Satır sonları:** `.gitattributes` LF'i zorunlu kılıyor. `git status` değişmiş dosya gösteriyor ama `git diff` boşsa, bu sadece editörlerden gelen CRLF farkıdır. `git checkout -- <dosya>` ile geri döndür.
+- **Branch silme:** PR'lar GitHub'da squash merge ediliyor, bu yüzden merge sonrası `git branch -d` reddeder. Silmeden önce PR'ın `MERGED` olduğunu doğrula (`gh pr list --state merged`), sonra `-D` ile sil.
 
 ---
 
-## 12. Status & roadmap
+## 12. Durum ve yol haritası
 
-**Done (merged):** #1 tooling · #2 data layer · #3 CI · #4 CD · #5 theme (+ blue rest color) · #6 app shell (router, nav, transitions) · #7 floating nav + static titles · #8 Exercises page (library, search, filter, add/edit sheet, RestTimePicker).
+**Tamamlananlar (merge edildi):**
+- #1 tooling
+- #2 veri katmanı
+- #3 CI
+- #4 CD
+- #5 tema (+ mavi mola rengi)
+- #6 arayüz iskeleti (router, menü, geçişler)
+- #7 yüzen menü + sabit başlıklar
+- #8 Egzersizler sayfası (kütüphane, arama, filtre, ekle/düzenle paneli, RestTimePicker)
 
-**Next (each in its own session, own branch, own PR — plan first, wait for approval):**
-1. **Workout templates (Workouts page):** create/rename/delete templates like "Push"; pick exercises from the library; per-slot sets and rest (`RestTimePicker`); reorder exercises (drag or up/down with layout animations).
-2. **Live workout session:** start a template → `Session`; live elapsed timer from `startedAt`; log kg × reps per set (`SetLog`); show last time's numbers per exercise; **rest countdown after each set in blue, and rest must be adjustable DURING the session** (reuse `RestTimePicker`); vibration on rest end (`navigator.vibrate`); keep the screen on with the Wake Lock API; finish/discard session; resume an unfinished session after reopening the app.
-3. **History:** list finished sessions, session detail, per-exercise progress.
-4. **Settings:** JSON export/import backup of the whole DB (important: data only lives on the phone).
-5. Optional / deferred by the user: per-PR Cloudflare preview URLs (+ draft PRs for design review); charts & personal records.
+**Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
+
+1. **Antrenman şablonları (Workouts sayfası):**
+   - "Push" gibi şablonlar oluşturma, yeniden adlandırma, silme
+   - kütüphaneden egzersiz seçme
+   - her satır için set sayısı ve mola süresi (`RestTimePicker`)
+   - egzersizleri yeniden sıralama (sürükleyerek ya da yukarı/aşağı, layout animasyonlarıyla)
+2. **Canlı antrenman:**
+   - bir şablonu başlatınca `Session` oluşur
+   - geçen süre `startedAt`'ten hesaplanır
+   - her set için kg × tekrar kaydı (`SetLog`)
+   - her egzersizde geçen seferki değerler gösterilir
+   - her setten sonra mavi mola geri sayımı. **Mola süresi antrenman SIRASINDA da değiştirilebilmeli** (`RestTimePicker`'ı yeniden kullan)
+   - mola bitince titreşim (`navigator.vibrate`)
+   - Wake Lock API ile ekranın açık tutulması
+   - antrenmanı bitirme ya da iptal etme
+   - uygulama kapanıp açılınca yarım kalan antrenmana devam edebilme
+3. **Geçmiş:**
+   - biten antrenmanların listesi
+   - antrenman detayı
+   - egzersiz bazında gelişim
+4. **Ayarlar:** Bütün veritabanının JSON olarak dışa/içe aktarılması (yedekleme). Önemli, çünkü veriler sadece telefonda duruyor.
+5. **İsteğe bağlı / kullanıcının sonraya bıraktıkları:**
+   - her PR için Cloudflare önizleme linkleri (+ tasarım review'u için taslak PR'lar)
+   - grafikler ve kişisel rekorlar
