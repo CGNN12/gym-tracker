@@ -8,8 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "generate-pwa-assets": "pwa-assets-generator",
-    "deploy": "npm run build && wrangler deploy"
+    "generate-pwa-assets": "pwa-assets-generator"
   },
   "dependencies": {
     "@heroui/react": "^3.2.6",
