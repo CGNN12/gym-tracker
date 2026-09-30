@@ -1,4 +1,4 @@
-import { ChevronRight, Clock, Magnifier, Plus } from '@gravity-ui/icons'
+import { ChevronRight, Magnifier, Plus } from '@gravity-ui/icons'
 import { Button, Chip, SearchField } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, LayoutGroup, motion, type Variants } from 'motion/react'
@@ -8,7 +8,6 @@ import { ExerciseFormSheet } from '../components/ExerciseFormSheet'
 import { Page } from '../components/Page'
 import { db } from '../db/db'
 import { MUSCLE_GROUPS, type Exercise, type MuscleGroup } from '../db/types'
-import { formatDuration } from '../lib/format'
 import { fadeUp, spring } from '../lib/motion'
 
 type Filter = 'All' | MuscleGroup
@@ -216,14 +215,8 @@ const ExerciseRow = memo(function ExerciseRow({
     >
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium">{exercise.name}</div>
-        <div className="mt-0.5 flex items-center gap-2 text-sm">
-          <span className="text-muted">{exercise.equipment}</span>
-          {/* Blue = rest/time (see theme.css). */}
-          <span className="flex items-center gap-1 text-rest-soft-foreground">
-            <Clock aria-hidden className="size-3.5" />
-            {formatDuration(exercise.defaultRestSec)}
-          </span>
-        </div>
+        {/* Rest time is intentionally not shown in the list (design decision); it lives in the edit sheet. */}
+        <div className="mt-0.5 text-sm text-muted">{exercise.equipment}</div>
       </div>
       {exercise.isCustom && (
         <Chip size="sm" variant="soft" color="accent">
