@@ -42,7 +42,7 @@ export function AnimatedOutlet() {
         initial="enter"
         animate="center"
         exit="exit"
-        className="absolute inset-0 overflow-y-auto overscroll-contain px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6"
+        className="absolute inset-0 overflow-y-auto overscroll-contain px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[calc(env(safe-area-inset-bottom)+7.5rem)]"
       >
         <FrozenOutlet />
       </motion.div>
