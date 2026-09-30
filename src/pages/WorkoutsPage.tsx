@@ -115,7 +115,7 @@ function WorkoutCard({
       onClick={onOpen}
       {...longPress}
       // select-none + no touch callout: holding the card must not select text or open the browser menu.
-      className={`w-full rounded-3xl bg-surface text-left transition-transform duration-150 select-none [-webkit-touch-callout:none] active:scale-[0.98] ${
+      className={`w-full rounded-3xl border border-white/10 bg-surface text-left transition-transform duration-150 select-none [-webkit-touch-callout:none] active:scale-[0.98] ${
         lifted ? 'invisible' : ''
       }`}
     >
@@ -199,7 +199,7 @@ function CardMenu({
         exit={{ y: 0, scale: 1, opacity: 0, transition: { ...spring.smooth, opacity: { duration: 0.15, delay: 0.1 } } }}
         className="absolute"
       >
-        <div className="rounded-3xl bg-surface-secondary shadow-[0_16px_48px_rgba(0,0,0,0.8)]">
+        <div className="rounded-3xl border border-white/10 bg-surface-secondary shadow-[0_16px_48px_rgba(0,0,0,0.8)]">
           <WorkoutCardContent workout={workout} exercisesById={exercisesById} />
         </div>
         <motion.div
