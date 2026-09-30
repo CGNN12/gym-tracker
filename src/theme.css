@@ -77,6 +77,14 @@
 
     --backdrop: rgba(0, 0, 0, 0.75);
   }
+
+  /* Tailwind's default placeholder is "text color at 50%" (only 5.3:1 here), and some
+     HeroUI inputs (e.g. SearchField) don't override it. Use our checked placeholder color
+     everywhere (7.1:1). Same selector as Tailwind's preflight, declared later, so it wins. */
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--field-placeholder);
+  }
 }
 
 /* "rest" is our own color (HeroUI doesn't have it), so we register it with Tailwind

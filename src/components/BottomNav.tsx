@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
 import { NavLink } from 'react-router'
 import { pressScale, spring } from '../lib/motion'
+import { useKeyboardOpen } from '../lib/useKeyboardOpen'
 import { TABS } from '../navigation'
 
 /**
@@ -8,8 +9,13 @@ import { TABS } from '../navigation'
  *
  * The green highlight behind the active tab is a single shared element (`layoutId`),
  * so motion animates it sliding from the old tab to the new one.
+ *
+ * While the on-screen keyboard is open the bar slides away, so it doesn't sit on top
+ * of the content the user is typing into.
  */
 export function BottomNav() {
+  const keyboardOpen = useKeyboardOpen()
+
   return (
     // The full-width wrapper ignores taps (pointer-events-none) so content next to the
     // floating bar stays scrollable/tappable; only the bar itself receives taps.
@@ -17,8 +23,9 @@ export function BottomNav() {
       <motion.nav
         aria-label="Main"
         initial={{ y: 96, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
+        animate={keyboardOpen ? { y: 120, opacity: 0 } : { y: 0, opacity: 1 }}
         transition={{ ...spring.smooth, delay: 0.1 }}
+        aria-hidden={keyboardOpen || undefined}
         className="pointer-events-auto grid grid-cols-4 gap-1 rounded-full border border-white/10 bg-surface/80 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl"
       >
         {TABS.map(({ path, label, Icon }) => (

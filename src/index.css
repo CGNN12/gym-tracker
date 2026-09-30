@@ -2,6 +2,7 @@
 @import "@heroui/styles";
 /* Must come after @heroui/styles so our variables override HeroUI's. */
 @import "./theme.css";
+@import "./heroui-fixes.css";
 
 html,
 body,
