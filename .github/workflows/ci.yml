@@ -1,4 +1,7 @@
-# CI: proves every change still lints and builds before it can reach main.
+# CI/CD:
+#  - every PR to main: lint + type-check + build (CI)
+#  - every push to main (= every merge): the same checks, then deploy to Cloudflare (CD)
+# The deploy job only runs if the build job passed, so broken code can never go live.
 name: CI
 
 on:
@@ -6,13 +9,16 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # Adds a "Run workflow" button in the Actions tab, e.g. to redeploy main by hand.
+  workflow_dispatch:
 
-# If a new commit is pushed to the same PR, cancel the now-outdated run.
+# A newer commit on the same PR cancels the outdated run.
+# On main we never cancel: every merge should finish deploying.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Least privilege: this workflow only needs to read the code.
+# Least privilege: jobs only need to read the code.
 permissions:
   contents: read
 
@@ -42,3 +48,52 @@ jobs:
       # `build` also runs `tsc -b`, so type errors fail here too.
       - name: Type-check & build
         run: npm run build
+
+      # Hand the exact build we just verified to the deploy job (only needed on main).
+      - name: Upload build output
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  deploy:
+    name: Deploy to Cloudflare
+    needs: build
+    # Only main is ever deployed — never a PR or another branch.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Shows up under "Deployments" on the repo page, with a link to the live site.
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.deployment-url }}
+
+    steps:
+      # Needed for wrangler.jsonc and the pinned wrangler version in package-lock.json.
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download build output
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+
+      - name: Deploy
+        id: deploy
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

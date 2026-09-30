@@ -23,4 +23,13 @@ Node.js 22 (pinned in `.nvmrc`, which CI uses too).
 | `npm run preview` | Serve the production build locally |
 | `npm run lint` | Lint with oxlint |
 | `npm run generate-pwa-assets` | Regenerate PWA icons from `public/favicon.svg` |
-| `npm run deploy` | Build and deploy to Cloudflare Workers (`wrangler login` first) |
+
+## CI/CD
+
+GitHub Actions (`.github/workflows/ci.yml`):
+
+- **Every PR** is linted, type-checked and built.
+- **Every merge to `main`** runs the same checks, then deploys to Cloudflare Workers automatically.
+
+Deploys only ever happen from `main`, so there's no manual `wrangler deploy`. To redeploy `main` by hand, open *Actions → CI → Run workflow*.
+Requires the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
