@@ -1,10 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#000000"/>
-  <g fill="#22c55e">
-    <rect x="96" y="176" width="48" height="160" rx="12"/>
-    <rect x="368" y="176" width="48" height="160" rx="12"/>
-    <rect x="56" y="208" width="40" height="96" rx="10"/>
-    <rect x="416" y="208" width="40" height="96" rx="10"/>
-    <rect x="144" y="236" width="224" height="40" rx="8"/>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">
+  <!-- Full-bleed black: launchers apply their own mask shape. -->
+  <rect width="512" height="512" fill="#000000"/>
+  <!-- Optically centered (between the bounding-box center and the ink centroid)
+       and scaled to stay inside the maskable safe zone (radius 40%). -->
+  <g transform="translate(256 256) scale(0.9) translate(-237.5 -260.5)">
+    <!-- Phone: outline ring + body, both with the notch -->
+    <path fill="none" stroke="#22c55e" stroke-width="14" d="M138 92H160A8 8 0 0 1 168 100V112A16 16 0 0 0 184 128H232A16 16 0 0 0 248 112V100A8 8 0 0 1 256 92H278A30 30 0 0 1 308 122V390A30 30 0 0 1 278 420H138A30 30 0 0 1 108 390V122A30 30 0 0 1 138 92Z"/>
+    <path fill="#22c55e" d="M138 108H152V112A32 32 0 0 0 184 144H232A32 32 0 0 0 264 112V108H278A14 14 0 0 1 292 122V390A14 14 0 0 1 278 404H138A14 14 0 0 1 124 390V122A14 14 0 0 1 138 108Z"/>
+    <path fill="none" stroke="#000000" stroke-width="11" stroke-linecap="round" d="M142 224H274M142 249H230M142 274H204"/>
+    <!-- Dumbbell: drawn once as a thick black outline, then filled green on top -->
+    <defs>
+      <g id="dumbbell">
+        <rect x="251" y="317" width="100" height="26" rx="4"/>
+        <rect x="222" y="275" width="30" height="110" rx="12"/>
+        <rect x="350" y="275" width="30" height="110" rx="12"/>
+        <rect x="204" y="295" width="20" height="70" rx="8"/>
+        <rect x="378" y="295" width="20" height="70" rx="8"/>
+        <rect x="194" y="320" width="12" height="20" rx="5"/>
+        <rect x="396" y="320" width="12" height="20" rx="5"/>
+      </g>
+    </defs>
+    <use xlink:href="#dumbbell" fill="#000000" stroke="#000000" stroke-width="20" stroke-linejoin="round"/>
+    <use xlink:href="#dumbbell" fill="#22c55e"/>
   </g>
 </svg>
