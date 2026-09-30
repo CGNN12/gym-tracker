@@ -1,0 +1,78 @@
+export const MUSCLE_GROUPS = [
+  'Chest',
+  'Back',
+  'Shoulders',
+  'Biceps',
+  'Triceps',
+  'Forearms',
+  'Quads',
+  'Hamstrings',
+  'Glutes',
+  'Calves',
+  'Abs',
+  'Full Body',
+] as const
+
+export type MuscleGroup = (typeof MUSCLE_GROUPS)[number]
+
+export const EQUIPMENT = [
+  'Barbell',
+  'Dumbbell',
+  'Machine',
+  'Cable',
+  'Bodyweight',
+  'Smith Machine',
+  'EZ Bar',
+  'Kettlebell',
+  'Band',
+] as const
+
+export type Equipment = (typeof EQUIPMENT)[number]
+
+/** An entry in the exercise library. */
+export interface Exercise {
+  id?: number
+  name: string
+  muscleGroup: MuscleGroup
+  equipment: Equipment
+  defaultRestSec: number
+  /** true for exercises the user added themselves (seed exercises are false). */
+  isCustom: boolean
+}
+
+/** One exercise slot inside a workout template. */
+export interface WorkoutExercise {
+  exerciseId: number
+  sets: number
+  restSec: number
+}
+
+/** A reusable workout template, e.g. "Push". */
+export interface Workout {
+  id?: number
+  name: string
+  exercises: WorkoutExercise[]
+  createdAt: number
+  updatedAt: number
+}
+
+/** A performed workout. Timestamps are epoch ms; finishedAt is null while in progress. */
+export interface Session {
+  id?: number
+  workoutId: number | null
+  /** Snapshot of the template name so history survives template edits/deletes. */
+  workoutName: string
+  startedAt: number
+  finishedAt: number | null
+}
+
+/** A single logged set within a session. */
+export interface SetLog {
+  id?: number
+  sessionId: number
+  exerciseId: number
+  setIndex: number
+  weightKg: number
+  reps: number
+  completedAt: number
+}
