@@ -4,23 +4,30 @@ import { pressScale, spring } from '../lib/motion'
 import { TABS } from '../navigation'
 
 /**
- * Fixed bottom tab bar. The green pill behind the active icon is a single shared
- * element (`layoutId`), so motion animates it sliding from the old tab to the new one.
+ * Floating, pill-shaped tab bar that hovers above the page content.
+ *
+ * The green highlight behind the active tab is a single shared element (`layoutId`),
+ * so motion animates it sliding from the old tab to the new one.
  */
 export function BottomNav() {
   return (
-    <nav
-      aria-label="Main"
-      className="grid grid-cols-4 border-t border-separator bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg"
-    >
-      {TABS.map(({ path, label, Icon }) => (
-        <NavLink key={path} to={path} className="flex justify-center py-2 outline-none">
-          {({ isActive }) => (
-            <motion.span
-              className="flex flex-col items-center gap-1"
-              whileTap={{ scale: pressScale }}
-            >
-              <span className="relative flex h-8 w-16 items-center justify-center">
+    // The full-width wrapper ignores taps (pointer-events-none) so content next to the
+    // floating bar stays scrollable/tappable; only the bar itself receives taps.
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
+      <motion.nav
+        aria-label="Main"
+        initial={{ y: 96, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ ...spring.smooth, delay: 0.1 }}
+        className="pointer-events-auto grid grid-cols-4 gap-1 rounded-full border border-white/10 bg-surface/80 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl"
+      >
+        {TABS.map(({ path, label, Icon }) => (
+          <NavLink key={path} to={path} className="rounded-full outline-none">
+            {({ isActive }) => (
+              <motion.span
+                className="relative flex flex-col items-center gap-0.5 rounded-full py-2"
+                whileTap={{ scale: pressScale }}
+              >
                 {isActive && (
                   <motion.span
                     layoutId="bottom-nav-indicator"
@@ -34,18 +41,18 @@ export function BottomNav() {
                     isActive ? 'text-accent-soft-foreground' : 'text-muted'
                   }`}
                 />
-              </span>
-              <span
-                className={`text-xs transition-colors duration-200 ${
-                  isActive ? 'font-semibold text-foreground' : 'text-muted'
-                }`}
-              >
-                {label}
-              </span>
-            </motion.span>
-          )}
-        </NavLink>
-      ))}
-    </nav>
+                <span
+                  className={`relative text-[11px] transition-colors duration-200 ${
+                    isActive ? 'font-semibold text-foreground' : 'text-muted'
+                  }`}
+                >
+                  {label}
+                </span>
+              </motion.span>
+            )}
+          </NavLink>
+        ))}
+      </motion.nav>
+    </div>
   )
 }
