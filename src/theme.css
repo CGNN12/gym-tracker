@@ -1,5 +1,9 @@
 /*
- * Gym Tracker theme: pure black, bright white, logo green.
+ * Gym Tracker theme: pure black, bright white, logo green — plus blue for rest/time.
+ *
+ * Color meaning:
+ *   green (accent) = act / complete   (start workout, complete set, save)
+ *   blue  (rest)   = wait / rest      (rest timers, durations, "next set in…")
  *
  * We override HeroUI's dark-theme CSS variables. HeroUI declares them in `@layer base`
  * with the same selectors, and because this file is imported *after* @heroui/styles,
@@ -50,6 +54,14 @@
     --danger-foreground: #ffffff;
     --danger-soft-foreground: #fca5a5;
 
+    /* Rest = HeroUI's original default blue, kept exactly (oklch(0.6204 0.195 253.83) ≈ #0485f7).
+       White on it is only 3.7:1, so text on solid blue is BLACK (5.7:1, AA; AAA for large
+       text like timer digits). Blue text on dark backgrounds uses a light blue (≥9.6:1). */
+    --rest: oklch(0.6204 0.195 253.83);
+    --rest-foreground: #000000;
+    --rest-soft: color-mix(in oklab, var(--rest) 18%, transparent);
+    --rest-soft-foreground: #93c5fd;
+
     /* Form fields get a visible 1px border so inputs are findable at a glance:
        #737373 is 4.4:1 against the page and 3.7:1 against modals (≥3:1 for UI). */
     --field-background: #171717;
@@ -65,4 +77,13 @@
 
     --backdrop: rgba(0, 0, 0, 0.75);
   }
+}
+
+/* "rest" is our own color (HeroUI doesn't have it), so we register it with Tailwind
+   to get utilities like bg-rest, text-rest-foreground, bg-rest-soft, text-rest-soft-foreground. */
+@theme inline {
+  --color-rest: var(--rest);
+  --color-rest-foreground: var(--rest-foreground);
+  --color-rest-soft: var(--rest-soft);
+  --color-rest-soft-foreground: var(--rest-soft-foreground);
 }

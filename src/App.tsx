@@ -53,6 +53,24 @@ export default function App() {
         </Card>
       </motion.div>
 
+      {/* Blue = rest/time. Mock rest timer showing solid and soft usages. */}
+      <motion.div variants={fadeUp} className="flex flex-col gap-3 rounded-3xl bg-rest-soft p-4">
+        <div className="flex items-center justify-between">
+          <span className="font-medium text-rest-soft-foreground">Rest · next set in</span>
+          <span className="rounded-full bg-rest px-3 py-1 text-xl font-bold tabular-nums text-rest-foreground">
+            1:30
+          </span>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-rest-soft">
+          <motion.div
+            className="h-full origin-left rounded-full bg-rest"
+            initial={{ scaleX: 1 }}
+            animate={{ scaleX: 0.6 }}
+            transition={spring.smooth}
+          />
+        </div>
+      </motion.div>
+
       <motion.div variants={fadeUp}>
         <TextField>
           <Label>Weight (kg)</Label>
