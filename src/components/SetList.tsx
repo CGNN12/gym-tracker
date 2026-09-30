@@ -1,0 +1,194 @@
+import { Plus, TrashBin } from '@gravity-ui/icons'
+import { Button, Input } from '@heroui/react'
+import { animate, AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react'
+import { useRef, useState } from 'react'
+import type { TemplateSet } from '../db/types'
+import { MAX_REPS, MAX_SETS, MAX_WEIGHT_KG } from '../db/workouts'
+import { spring } from '../lib/motion'
+
+/** A set in the editor draft. `key` is only for React/animations and is never saved. */
+export type DraftSet = TemplateSet & { key: number }
+
+interface SetListProps {
+  sets: DraftSet[]
+  onChange: (sets: DraftSet[]) => void
+  /** Creates a new draft set (with a fresh key) copying `from`, or blank. */
+  makeSet: (from?: TemplateSet) => DraftSet
+}
+
+/** Swipe further left than this (px), or flick faster than DELETE_VELOCITY, to delete a set. */
+const DELETE_DISTANCE = 96
+const DELETE_VELOCITY = -600
+
+/**
+ * The sets of one exercise in a template: SET | KG | REPS rows, "Add set" below.
+ * Swipe a row to the left to delete it (a red "trash" area is revealed behind it);
+ * the last remaining set can't be deleted.
+ */
+export function SetList({ sets, onChange, makeSet }: SetListProps) {
+  const canDelete = sets.length > 1
+
+  function update(key: number, patch: Partial<TemplateSet>) {
+    onChange(sets.map((s) => (s.key === key ? { ...s, ...patch } : s)))
+  }
+
+  function remove(key: number) {
+    onChange(sets.filter((s) => s.key !== key))
+  }
+
+  function add() {
+    // A new set copies the previous one, so usually nothing needs typing.
+    onChange([...sets, makeSet(sets.at(-1))])
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="grid grid-cols-[2.5rem_1fr_1fr] gap-2 px-1 text-xs font-semibold tracking-wider text-muted uppercase">
+        <span className="text-center">Set</span>
+        <span className="text-center">kg</span>
+        <span className="text-center">Reps</span>
+      </div>
+
+      <ul className="flex flex-col">
+        <AnimatePresence initial={false}>
+          {sets.map((set, i) => (
+            <motion.li
+              key={set.key}
+              layout="position"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto', transition: spring.smooth }}
+              exit={{ opacity: 0, height: 0, transition: { ...spring.smooth, opacity: { duration: 0.1 } } }}
+              className="overflow-hidden"
+            >
+              <SetRow
+                index={i}
+                set={set}
+                canDelete={canDelete}
+                onChange={(patch) => update(set.key, patch)}
+                onDelete={() => remove(set.key)}
+              />
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </ul>
+
+      <Button variant="secondary" size="sm" fullWidth onPress={add} isDisabled={sets.length >= MAX_SETS} className="mt-2">
+        <Plus />
+        Add set
+      </Button>
+    </div>
+  )
+}
+
+function SetRow({
+  index,
+  set,
+  canDelete,
+  onChange,
+  onDelete,
+}: {
+  index: number
+  set: TemplateSet
+  canDelete: boolean
+  onChange: (patch: Partial<TemplateSet>) => void
+  onDelete: () => void
+}) {
+  const x = useMotionValue(0)
+  // The red area behind the row fades in as the row is pulled left.
+  const trashOpacity = useTransform(x, [-DELETE_DISTANCE, -16], [1, 0])
+  const rowRef = useRef<HTMLDivElement>(null)
+
+  async function handleDragEnd(_: PointerEvent, info: PanInfo) {
+    if (info.offset.x < -DELETE_DISTANCE || info.velocity.x < DELETE_VELOCITY) {
+      // Slide the row fully out first, then remove it (the list collapses the gap).
+      await animate(x, -(rowRef.current?.offsetWidth ?? 400), { ...spring.snappy, velocity: info.velocity.x })
+      onDelete()
+    }
+    // Otherwise dragConstraints spring it back to 0.
+  }
+
+  return (
+    <div className="relative py-1">
+      {canDelete && (
+        <motion.div
+          aria-hidden
+          style={{ opacity: trashOpacity }}
+          className="absolute inset-y-1 inset-x-0 flex items-center justify-end rounded-2xl bg-danger pr-4 text-danger-foreground"
+        >
+          <TrashBin className="size-5" />
+        </motion.div>
+      )}
+      <motion.div
+        ref={rowRef}
+        style={{ x }}
+        drag={canDelete ? 'x' : false}
+        // Decide the direction after a few px: vertical swipes keep scrolling the page.
+        dragDirectionLock
+        dragConstraints={{ left: 0, right: 0 }}
+        // Rubber band: follows the finger to the left, barely moves to the right.
+        dragElastic={{ left: 1, right: 0.05 }}
+        onDragEnd={handleDragEnd}
+        className="relative grid touch-pan-y grid-cols-[2.5rem_1fr_1fr] items-center gap-2 rounded-2xl bg-surface px-1"
+      >
+        <span className="text-center font-semibold tabular-nums">{index + 1}</span>
+        <NumberCell
+          label={`Set ${index + 1} weight in kg`}
+          value={set.weightKg}
+          onChange={(weightKg) => onChange({ weightKg })}
+          decimals
+          max={MAX_WEIGHT_KG}
+        />
+        <NumberCell
+          label={`Set ${index + 1} reps`}
+          value={set.reps}
+          onChange={(reps) => onChange({ reps })}
+          max={MAX_REPS}
+        />
+      </motion.div>
+    </div>
+  )
+}
+
+/**
+ * Numeric text field. It keeps its own text so in-between states like "62." or "62,"
+ * can be typed (a Turkish keyboard's decimal key is a comma); the parsed number (or
+ * null when empty) is reported on every change. Keystrokes that would make the text
+ * invalid are ignored.
+ */
+function NumberCell({
+  label,
+  value,
+  onChange,
+  decimals = false,
+  max,
+}: {
+  label: string
+  value: number | null
+  onChange: (value: number | null) => void
+  decimals?: boolean
+  max: number
+}) {
+  const [text, setText] = useState(value == null ? '' : String(value))
+  const pattern = decimals ? /^\d{0,4}([.,]\d{0,2})?$/ : /^\d{0,3}$/
+
+  function handleChange(next: string) {
+    if (!pattern.test(next)) return
+    const parsed = next === '' ? null : Number(next.replace(',', '.'))
+    if (parsed != null && (Number.isNaN(parsed) || parsed > max)) return
+    setText(next)
+    onChange(parsed)
+  }
+
+  return (
+    <Input
+      aria-label={label}
+      value={text}
+      onChange={(e) => handleChange(e.target.value)}
+      inputMode={decimals ? 'decimal' : 'numeric'}
+      placeholder="–"
+      // Fixed, compact width: an <input> has a large intrinsic minimum width, which
+      // otherwise stretches the grid past the card.
+      className="h-10 w-20 min-w-0 justify-self-center px-2 text-center tabular-nums"
+    />
+  )
+}

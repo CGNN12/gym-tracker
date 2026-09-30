@@ -40,10 +40,16 @@ export interface Exercise {
   isCustom: boolean
 }
 
-/** One exercise slot inside a workout template. */
+/** A planned set in a template: target weight and reps. null = no target (left blank). */
+export interface TemplateSet {
+  weightKg: number | null
+  reps: number | null
+}
+
+/** One exercise slot inside a workout template. `sets.length` is the number of sets. */
 export interface WorkoutExercise {
   exerciseId: number
-  sets: number
+  sets: TemplateSet[]
   restSec: number
 }
 

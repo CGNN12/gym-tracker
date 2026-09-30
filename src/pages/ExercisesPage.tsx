@@ -2,21 +2,14 @@ import { ChevronRight, Magnifier, Plus } from '@gravity-ui/icons'
 import { Button, Chip, SearchField } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, LayoutGroup, motion, type Variants } from 'motion/react'
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react'
 import { ChipPicker } from '../components/ChipPicker'
 import { ExerciseFormSheet } from '../components/ExerciseFormSheet'
 import { Page } from '../components/Page'
 import { db } from '../db/db'
-import { MUSCLE_GROUPS, type Exercise, type MuscleGroup } from '../db/types'
+import { type Exercise } from '../db/types'
+import { FIRST_PAINT_ROWS, groupExercises, MUSCLE_FILTERS, useWarmUp, type MuscleFilter } from '../lib/exerciseList'
 import { fadeUp, spring } from '../lib/motion'
-
-type Filter = 'All' | MuscleGroup
-const FILTERS: readonly Filter[] = ['All', ...MUSCLE_GROUPS]
-
-/** Rows rendered on the first frame; the rest are added once the page transition is done. */
-const FIRST_PAINT_ROWS = 12
-/** Roughly the page-transition length (ms). */
-const WARMUP_MS = 350
 
 /**
  * Row/section enter & exit. `custom` = whether this change should animate:
@@ -36,9 +29,8 @@ export function ExercisesPage() {
   // exercise in the sheet updates this list automatically. `undefined` = still loading.
   const exercises = useLiveQuery(() => db.exercises.orderBy('name').toArray())
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>('All')
+  const [filter, setFilter] = useState<MuscleFilter>('All')
   const [animateChanges, setAnimateChanges] = useState(false)
-  const [warm, setWarm] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<Exercise | undefined>()
 
@@ -46,32 +38,17 @@ export function ExercisesPage() {
   // this deferred copy, which React updates as a low-priority render.
   const deferredQuery = useDeferredValue(query)
 
-  // Mounting ~100 rows while the page is sliding in drops frames on phones, so the
-  // first render shows only the rows above the fold and the rest follow right after.
-  useEffect(() => {
-    const id = setTimeout(() => setWarm(true), WARMUP_MS)
-    return () => clearTimeout(id)
-  }, [])
+  // The first render shows only the rows above the fold; the rest follow right after
+  // the page transition (see useWarmUp).
+  const warm = useWarmUp()
 
   // Filter, then group by muscle (in MUSCLE_GROUPS order) for sectioned display.
-  const { sections, total } = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase()
-    const matches = (exercises ?? []).filter(
-      (e) =>
-        (filter === 'All' || e.muscleGroup === filter) &&
-        (!q || e.name.toLowerCase().includes(q) || e.equipment.toLowerCase().includes(q)),
-    )
-    // Before warm-up, keep only the first rows in display order (groups in MUSCLE_GROUPS order).
-    const ordered = MUSCLE_GROUPS.flatMap((group) => matches.filter((e) => e.muscleGroup === group))
-    const visible = warm ? ordered : ordered.slice(0, FIRST_PAINT_ROWS)
-    const grouped = MUSCLE_GROUPS.map((group) => ({
-      group,
-      items: visible.filter((e) => e.muscleGroup === group),
-    })).filter((s) => s.items.length > 0)
-    return { sections: grouped, total: matches.length }
-  }, [exercises, deferredQuery, filter, warm])
+  const { sections, total } = useMemo(
+    () => groupExercises(exercises ?? [], deferredQuery, filter, warm ? Infinity : FIRST_PAINT_ROWS),
+    [exercises, deferredQuery, filter, warm],
+  )
 
-  function changeFilter(next: Filter) {
+  function changeFilter(next: MuscleFilter) {
     setAnimateChanges(true)
     setFilter(next)
   }
@@ -116,7 +93,7 @@ export function ExercisesPage() {
         </SearchField>
         <ChipPicker
           label="Filter by muscle group"
-          options={FILTERS}
+          options={MUSCLE_FILTERS}
           value={filter}
           onChange={changeFilter}
           layout="scroll"

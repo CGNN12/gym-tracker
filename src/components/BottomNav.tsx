@@ -1,8 +1,8 @@
 import { motion } from 'motion/react'
-import { NavLink } from 'react-router'
+import { NavLink, useLocation } from 'react-router'
 import { pressScale, spring } from '../lib/motion'
 import { useKeyboardOpen } from '../lib/useKeyboardOpen'
-import { TABS } from '../navigation'
+import { isTabRoot, TABS } from '../navigation'
 
 /**
  * Floating, pill-shaped tab bar that hovers above the page content.
@@ -11,10 +11,13 @@ import { TABS } from '../navigation'
  * so motion animates it sliding from the old tab to the new one.
  *
  * While the on-screen keyboard is open the bar slides away, so it doesn't sit on top
- * of the content the user is typing into.
+ * of the content the user is typing into. It also slides away on pages below a tab
+ * (e.g. the workout editor), which have their own bottom action instead.
  */
 export function BottomNav() {
   const keyboardOpen = useKeyboardOpen()
+  const { pathname } = useLocation()
+  const hidden = keyboardOpen || !isTabRoot(pathname)
 
   return (
     // The full-width wrapper ignores taps (pointer-events-none) so content next to the
@@ -23,9 +26,10 @@ export function BottomNav() {
       <motion.nav
         aria-label="Main"
         initial={{ y: 96, opacity: 0 }}
-        animate={keyboardOpen ? { y: 120, opacity: 0 } : { y: 0, opacity: 1 }}
+        animate={hidden ? { y: 120, opacity: 0 } : { y: 0, opacity: 1 }}
         transition={{ ...spring.smooth, delay: 0.1 }}
-        aria-hidden={keyboardOpen || undefined}
+        aria-hidden={hidden || undefined}
+        inert={hidden}
         className="pointer-events-auto grid grid-cols-4 gap-1 rounded-full border border-white/10 bg-surface/80 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl"
       >
         {TABS.map(({ path, label, Icon }) => (
