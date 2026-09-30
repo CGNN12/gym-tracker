@@ -1,0 +1,22 @@
+/*
+ * Targeted fixes for HeroUI component behaviour. Keep each fix small and explain why.
+ */
+@layer components {
+  /*
+   * Drawer drag-to-dismiss: while dragging, HeroUI sets an inline `transition: none` on
+   * the dialog and doesn't clear it when the drag dismisses the drawer, so the exit
+   * slide never plays and the sheet vanishes instantly. `!important` in a stylesheet
+   * beats a non-important inline style, so the exit slide always animates — starting
+   * from wherever the finger released it. Slightly longer than HeroUI's 200ms for a
+   * softer finish.
+   */
+  [data-exiting="true"] .drawer__dialog {
+    transition: translate 320ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-exiting="true"] .drawer__dialog {
+      transition: none !important;
+    }
+  }
+}
