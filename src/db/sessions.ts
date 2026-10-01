@@ -1,6 +1,6 @@
 import Dexie from 'dexie'
 import { db } from './db'
-import type { Session, SessionExercise, SessionSet, SetLog, Workout } from './types'
+import type { RestTimer, Session, SessionExercise, SessionSet, SetLog, Workout } from './types'
 
 /** Upper limit for RIR (reps in reserve). */
 export const MAX_RIR = 10
@@ -43,9 +43,9 @@ export async function startSession(workout: Workout): Promise<{ session: Session
   })
 }
 
-/** Saves the live state of a workout in progress. Called on every change. */
-export async function saveSessionExercises(id: number, exercises: SessionExercise[]): Promise<void> {
-  await db.sessions.update(id, { exercises })
+/** Saves the live state of a workout in progress (sets and rest countdown). Called on every change. */
+export async function saveSessionState(id: number, exercises: SessionExercise[], rest: RestTimer | null): Promise<void> {
+  await db.sessions.update(id, { exercises, rest })
 }
 
 /** Cancels a workout in progress: it's deleted and leaves no trace in the history. */
@@ -78,7 +78,7 @@ export async function finishSession(id: number, exercises: SessionExercise[]): P
 
   await db.transaction('rw', db.sessions, db.setLogs, async () => {
     await db.setLogs.bulkAdd(logs)
-    await db.sessions.update(id, { exercises: done, finishedAt: Date.now() })
+    await db.sessions.update(id, { exercises: done, rest: null, finishedAt: Date.now() })
   })
 }
 

@@ -1,12 +1,14 @@
-import { Check, ChevronLeft, Clock, LayoutList } from '@gravity-ui/icons'
+import { Check, ChevronLeft, Clock, LayoutList, Stopwatch } from '@gravity-ui/icons'
 import { AlertDialog, Button } from '@heroui/react'
-import { motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
 import { EmptyState } from '../components/EmptyState'
 import { FinishButton } from '../components/FinishButton'
 import { LiveSetList } from '../components/LiveSetList'
+import { RestCapsule } from '../components/RestCapsule'
+import { RestPill, RestSheet } from '../components/RestSheet'
 import { db } from '../db/db'
 import {
   cancelSession,
@@ -14,12 +16,14 @@ import {
   getActiveSession,
   getPreviousSets,
   isSetReady,
-  saveSessionExercises,
+  saveSessionState,
 } from '../db/sessions'
-import type { Exercise, Session, SessionExercise, SessionSet, SetLog } from '../db/types'
-import { formatElapsed } from '../lib/format'
+import type { Exercise, RestTimer, Session, SessionExercise, SessionSet, SetLog } from '../db/types'
+import { formatDuration, formatElapsed } from '../lib/format'
 import { fadeUp, spring, stagger } from '../lib/motion'
+import { useKeyboardOpen } from '../lib/useKeyboardOpen'
 import { useNow } from '../lib/useNow'
+import { useWakeLock } from '../lib/useWakeLock'
 
 interface LiveData {
   session: Session
@@ -70,6 +74,18 @@ function LiveWorkout({ data }: { data: LiveData }) {
   const location = useLocation()
   const [exercises, setExercises] = useState(session.exercises)
   const [dialog, setDialog] = useState<'unfinished' | 'empty' | null>(null)
+  // A rest that already ended while the app was closed is dropped.
+  const [rest, setRest] = useState<RestTimer | null>(() =>
+    session.rest && session.rest.endsAt > Date.now() ? session.rest : null,
+  )
+  // true for a moment after a rest ends (the capsule flashes "Rest over").
+  const [restOver, setRestOver] = useState(false)
+  // Exercise whose rest time is being edited in the rest sheet (null = closed).
+  const [restFor, setRestFor] = useState<number | null>(null)
+  const keyboardOpen = useKeyboardOpen()
+
+  // The screen stays on for the whole workout (a sleeping phone mid-set is no use).
+  useWakeLock()
 
   // ---- Saving: every change goes to the database right away -------------------------------
   const firstRender = useRef(true)
@@ -78,8 +94,43 @@ function LiveWorkout({ data }: { data: LiveData }) {
       firstRender.current = false
       return
     }
-    saveSessionExercises(session.id!, exercises)
-  }, [session.id, exercises])
+    saveSessionState(session.id!, exercises, rest)
+  }, [session.id, exercises, rest])
+
+  // ---- Rest countdown ----------------------------------------------------------------------
+  // One timeout for the end of the rest (the displayed time is computed from endsAt, see
+  // RestCapsule). If the app was in the background, it fires late and stays silent.
+  useEffect(() => {
+    if (!rest) return
+    const id = window.setTimeout(() => {
+      setRest(null)
+      if (document.visibilityState !== 'visible') return
+      navigator.vibrate?.([200, 100, 200]) // two pulses: time to lift
+      setRestOver(true)
+    }, rest.endsAt - Date.now())
+    return () => window.clearTimeout(id)
+  }, [rest])
+
+  useEffect(() => {
+    if (!restOver) return
+    const id = window.setTimeout(() => setRestOver(false), 1800)
+    return () => window.clearTimeout(id)
+  }, [restOver])
+
+  const startRest = useCallback((exerciseId: number, restSec: number) => {
+    setRestOver(false)
+    setRest(restSec > 0 ? { exerciseId, endsAt: Date.now() + restSec * 1000, durationSec: restSec } : null)
+  }, [])
+
+  function adjustRest(deltaSec: number) {
+    setRest((r) => {
+      if (!r) return r
+      const endsAt = r.endsAt + deltaSec * 1000
+      // Taking off more than what's left simply ends the rest (silently, like Skip).
+      if (endsAt - Date.now() < 1000) return null
+      return { ...r, endsAt, durationSec: Math.max(1, r.durationSec + deltaSec) }
+    })
+  }
 
   // ---- Leaving ---------------------------------------------------------------------------
   // Opened from the Workouts list → step back in history; opened directly (reload) → replace.
@@ -111,13 +162,24 @@ function LiveWorkout({ data }: { data: LiveData }) {
   )
 
   const onToggleSet = useCallback(
-    (exerciseId: number, index: number) =>
-      updateSet(exerciseId, index, (s) => {
-        if (s.completedAt == null) navigator.vibrate?.(10) // a short tick, where supported
-        return { ...s, completedAt: s.completedAt == null ? Date.now() : null }
-      }),
-    [updateSet],
+    (exerciseId: number, index: number, completing: boolean, restSec: number) => {
+      updateSet(exerciseId, index, (s) => ({ ...s, completedAt: completing ? Date.now() : null }))
+      if (!completing) return
+      navigator.vibrate?.(10) // a short tick, where supported
+      // Completing a set starts this exercise's rest (restarting any rest that's running).
+      startRest(exerciseId, restSec)
+    },
+    [updateSet, startRest],
   )
+
+  // Changes this exercise's rest for the coming sets (the running countdown keeps going).
+  const onRestChange = useCallback(
+    (restSec: number) =>
+      setExercises((prev) => prev.map((e) => (e.exerciseId === restFor ? { ...e, restSec } : e))),
+    [restFor],
+  )
+  const restRow = exercises.find((e) => e.exerciseId === restFor)
+  const restExercise = restFor != null ? exercisesById.get(restFor) : undefined
 
   // ---- Finish / cancel --------------------------------------------------------------------
   const visible = exercises.filter((e) => exercisesById.has(e.exerciseId))
@@ -168,7 +230,13 @@ function LiveWorkout({ data }: { data: LiveData }) {
           </Button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg leading-tight font-semibold">{session.workoutName}</h1>
-            <ElapsedClock startedAt={session.startedAt} />
+            <div className="flex items-center gap-2">
+              <ElapsedClock startedAt={session.startedAt} />
+              {/* While typing, the rest capsule hides; a small countdown stays visible here. */}
+              <AnimatePresence>
+                {keyboardOpen && rest && <MiniRest key="mini" endsAt={rest.endsAt} />}
+              </AnimatePresence>
+            </div>
           </div>
           <FinishButton
             progress={allSets.length === 0 ? 0 : doneCount / allSets.length}
@@ -187,15 +255,32 @@ function LiveWorkout({ data }: { data: LiveData }) {
               previous={previous.get(e.exerciseId) ?? NO_PREVIOUS}
               onSetChange={onSetChange}
               onToggleSet={onToggleSet}
+              onEditRest={setRestFor}
             />
           </motion.div>
         ))}
 
-        {/* Far from everything else, so it can't be hit by accident; two taps to confirm. */}
-        <motion.div variants={fadeUp} className="mt-12 pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+        {/* Far from everything else, so it can't be hit by accident; two taps to confirm.
+            The bottom padding leaves room for the floating rest capsule. */}
+        <motion.div variants={fadeUp} className="mt-12 pb-[calc(env(safe-area-inset-bottom)+6rem)]">
           <ConfirmDeleteButton label="Cancel workout" size="lg" onConfirm={cancel} className="w-full" />
         </motion.div>
       </motion.div>
+
+      <RestCapsule
+        rest={rest}
+        restOver={restOver}
+        exerciseName={rest ? exercisesById.get(rest.exerciseId)?.name : undefined}
+        hidden={keyboardOpen}
+        onAdjust={adjustRest}
+        onSkip={() => setRest(null)}
+      />
+
+      <RestSheet
+        target={restRow && restExercise ? { exerciseName: restExercise.name, restSec: restRow.restSec } : undefined}
+        onChange={onRestChange}
+        onClose={() => setRestFor(null)}
+      />
 
       <FinishDialog
         kind={dialog}
@@ -220,28 +305,54 @@ function ElapsedClock({ startedAt }: { startedAt: number }) {
   )
 }
 
+/** Small blue countdown shown next to the clock while the keyboard hides the rest capsule. */
+function MiniRest({ endsAt }: { endsAt: number }) {
+  const now = useNow(250)
+  return (
+    <motion.span
+      initial={{ opacity: 0, scale: 0.8 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.8 }}
+      aria-label="Rest left"
+      className="flex items-center gap-1 rounded-full bg-rest-soft px-2 text-xs leading-5 font-semibold text-rest-soft-foreground tabular-nums"
+    >
+      <Stopwatch aria-hidden className="size-3" />
+      {formatDuration(Math.ceil(Math.max(0, endsAt - now) / 1000))}
+    </motion.span>
+  )
+}
+
 const LiveExerciseCard = memo(function LiveExerciseCard({
   row,
   exercise,
   previous,
   onSetChange,
   onToggleSet,
+  onEditRest,
 }: {
   row: SessionExercise
   exercise: Exercise
   previous: SetLog[]
   onSetChange: (exerciseId: number, index: number, patch: Partial<SessionSet>) => void
-  onToggleSet: (exerciseId: number, index: number) => void
+  onToggleSet: (exerciseId: number, index: number, completing: boolean, restSec: number) => void
+  onEditRest: (exerciseId: number) => void
 }) {
   const allDone = row.sets.length > 0 && row.sets.every((s) => s.completedAt != null)
+  // The set list doesn't know the rest time; it's added here.
+  const { exerciseId, restSec } = row
+  const toggleSet = useCallback(
+    (_: number, index: number, completing: boolean) => onToggleSet(exerciseId, index, completing, restSec),
+    [onToggleSet, exerciseId, restSec],
+  )
 
   return (
     <section aria-label={exercise.name} className="rounded-3xl bg-surface px-3 pt-4 pb-3">
-      <header className="flex items-start gap-2 px-1 pb-3">
+      <header className="flex items-center gap-2 px-1 pb-3">
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-medium">{exercise.name}</h2>
           <div className="mt-0.5 text-sm text-muted">{exercise.equipment}</div>
         </div>
+        <RestPill restSec={row.restSec} onPress={() => onEditRest(row.exerciseId)} />
         {/* All sets done: a green check pops in next to the name. */}
         {allDone && (
           <motion.span
@@ -258,7 +369,7 @@ const LiveExerciseCard = memo(function LiveExerciseCard({
         sets={row.sets}
         previous={previous}
         onSetChange={onSetChange}
-        onToggleSet={onToggleSet}
+        onToggleSet={toggleSet}
       />
     </section>
   )

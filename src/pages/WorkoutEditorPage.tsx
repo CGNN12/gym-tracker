@@ -1,5 +1,5 @@
-import { Check, ChevronDown, ChevronLeft, LayoutList, Plus, Stopwatch } from '@gravity-ui/icons'
-import { AlertDialog, Button, Drawer, FieldError, Input, Label, TextField } from '@heroui/react'
+import { Check, ChevronDown, ChevronLeft, LayoutList, Plus } from '@gravity-ui/icons'
+import { AlertDialog, Button, FieldError, Input, Label, TextField } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion, Reorder, useDragControls, type Variants } from 'motion/react'
 import { useCallback, useMemo, useRef, useState, type HTMLAttributes, type Ref } from 'react'
@@ -7,13 +7,12 @@ import { useBlocker, useLocation, useNavigate, useParams, type BlockerFunction }
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
 import { EmptyState } from '../components/EmptyState'
 import { ExercisePickerSheet } from '../components/ExercisePickerSheet'
-import { RestTimePicker } from '../components/RestTimePicker'
+import { RestPill, RestSheet } from '../components/RestSheet'
 import { SetList, type DraftSet } from '../components/SetList'
 import { db } from '../db/db'
 import type { Exercise, TemplateSet, Workout, WorkoutExercise } from '../db/types'
 import { blankSet, DEFAULT_SETS, findDuplicateWorkoutName, saveWorkout } from '../db/workouts'
-import { formatDuration } from '../lib/format'
-import { fadeUp, pressScale, spring, stagger } from '../lib/motion'
+import { fadeUp, spring, stagger } from '../lib/motion'
 import { useLongPress } from '../lib/useLongPress'
 import { isKeepView, KEEP_VIEW } from '../navigation'
 
@@ -71,6 +70,13 @@ export function WorkoutEditorPage() {
   if (isNew) return <WorkoutEditor exercisesById={data.exercisesById} />
   if (initial) return <WorkoutEditor workout={initial} exercisesById={data.exercisesById} />
   return <NotFound />
+}
+
+/** What the rest sheet shows for the exercise being edited (undefined = closed). */
+function restTarget(rows: DraftExercise[], exercisesById: Map<number, Exercise>, exerciseId: number | null) {
+  const row = rows.find((r) => r.exerciseId === exerciseId)
+  const exercise = exerciseId != null ? exercisesById.get(exerciseId) : undefined
+  return row && exercise ? { exerciseName: exercise.name, restSec: row.restSec } : undefined
 }
 
 /** Enter/exit for exercise rows; `layout` makes the remaining rows glide into place. */
@@ -298,8 +304,7 @@ function WorkoutEditor({ workout, exercisesById }: { workout?: Workout; exercise
       <ExercisePickerSheet isOpen={pickerOpen} onOpenChange={setPickerOpen} addedIds={addedIds} onAdd={addExercises} />
 
       <RestSheet
-        row={rows.find((r) => r.exerciseId === restFor)}
-        exercise={restFor != null ? exercisesById.get(restFor) : undefined}
+        target={restTarget(rows, exercisesById, restFor)}
         onChange={(restSec) => restFor != null && updateRow(restFor, { restSec })}
         onClose={() => setRestFor(null)}
       />
@@ -431,73 +436,6 @@ function ExerciseSlot({
         )}
       </AnimatePresence>
     </div>
-  )
-}
-
-/** Blue pill with the exercise's rest time (blue = rest/time, see theme.css). The digits roll on change. */
-function RestPill({ restSec, onPress }: { restSec: number; onPress: () => void }) {
-  return (
-    <motion.button
-      type="button"
-      onClick={onPress}
-      whileTap={{ scale: pressScale }}
-      aria-label={`Rest time ${formatDuration(restSec)}. Change`}
-      className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-rest-soft px-3 text-sm font-semibold text-rest-soft-foreground ring-1 ring-rest ring-inset"
-    >
-      <Stopwatch aria-hidden className="size-4" />
-      <span className="relative overflow-hidden tabular-nums">
-        <AnimatePresence initial={false} mode="popLayout">
-          <motion.span
-            key={restSec}
-            className="block"
-            initial={{ y: 10, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -10, opacity: 0 }}
-            transition={spring.snappy}
-          >
-            {formatDuration(restSec)}
-          </motion.span>
-        </AnimatePresence>
-      </span>
-    </motion.button>
-  )
-}
-
-/** Bottom sheet with the full rest-time picker for one exercise. Changes apply to the draft immediately. */
-function RestSheet({
-  row,
-  exercise,
-  onChange,
-  onClose,
-}: {
-  row: DraftExercise | undefined
-  exercise: Exercise | undefined
-  onChange: (restSec: number) => void
-  onClose: () => void
-}) {
-  // Keep showing the last exercise while the sheet slides out (row turns undefined on close).
-  const [shown, setShown] = useState({ row, exercise })
-  if (row && exercise && (row !== shown.row || exercise !== shown.exercise)) setShown({ row, exercise })
-
-  return (
-    <Drawer.Backdrop isOpen={row != null} onOpenChange={(open) => !open && onClose()}>
-      <Drawer.Content placement="bottom">
-        <Drawer.Dialog>
-          <Drawer.Handle />
-          <Drawer.Header>
-            <Drawer.Heading>Rest · {shown.exercise?.name}</Drawer.Heading>
-          </Drawer.Header>
-          <Drawer.Body className="mt-4">
-            {shown.row && <RestTimePicker value={shown.row.restSec} onChange={onChange} label="Rest" />}
-          </Drawer.Body>
-          <Drawer.Footer className="mt-5">
-            <Button fullWidth onPress={onClose}>
-              Done
-            </Button>
-          </Drawer.Footer>
-        </Drawer.Dialog>
-      </Drawer.Content>
-    </Drawer.Backdrop>
   )
 }
 
