@@ -1,4 +1,5 @@
 import { motion } from 'motion/react'
+import { useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { pressScale, spring } from '../lib/motion'
 import { useKeyboardOpen } from '../lib/useKeyboardOpen'
@@ -18,6 +19,10 @@ export function BottomNav() {
   const keyboardOpen = useKeyboardOpen()
   const { pathname } = useLocation()
   const hidden = keyboardOpen || !isTabRoot(pathname)
+  // The background blur is only on while the bar is visible and standing still: a blur
+  // that moves has to be recomputed on every frame, which drops frames on phones (e.g.
+  // while the bar slides away as the workout editor opens).
+  const [moving, setMoving] = useState(true)
 
   return (
     // The full-width wrapper ignores taps (pointer-events-none) so content next to the
@@ -28,9 +33,13 @@ export function BottomNav() {
         initial={{ y: 96, opacity: 0 }}
         animate={hidden ? { y: 120, opacity: 0 } : { y: 0, opacity: 1 }}
         transition={{ ...spring.smooth, delay: 0.1 }}
+        onAnimationStart={() => setMoving(true)}
+        onAnimationComplete={() => setMoving(false)}
         aria-hidden={hidden || undefined}
         inert={hidden}
-        className="pointer-events-auto grid grid-cols-4 gap-1 rounded-full border border-white/10 bg-surface/80 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl"
+        className={`pointer-events-auto grid grid-cols-4 gap-1 rounded-full border border-white/10 bg-surface/80 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.7)] ${
+          moving || hidden ? '' : 'backdrop-blur-xl'
+        }`}
       >
         {TABS.map(({ path, label, Icon }) => (
           <NavLink key={path} to={path} className="rounded-full outline-none">
