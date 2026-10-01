@@ -39,10 +39,14 @@ function writeLastBackup(at: number) {
   }
 }
 
-/** Sharing a file (to Drive, WhatsApp, mail…) needs Web Share with files: HTTPS and a supporting browser. */
+/**
+ * Sharing a file (to Drive, WhatsApp, mail…) needs Web Share with files: HTTPS and a supporting
+ * browser. canShare() doesn't check the file type (Chrome only does that inside share()), so the
+ * shared backup is a .txt file, a type Chrome allows (see BackupFileKind).
+ */
 const canShareFiles = (() => {
   try {
-    return !!navigator.canShare?.({ files: [new File(['{}'], 'test.json', { type: 'application/json' })] })
+    return !!navigator.canShare?.({ files: [new File(['{}'], 'test.txt', { type: 'text/plain' })] })
   } catch {
     return false
   }
@@ -76,7 +80,7 @@ export function SettingsPage() {
   const [mode, setMode] = useState<Mode>('backup')
   const [lastBackupAt, setLastBackupAt] = useState(readLastBackup)
   const [exporting, setExporting] = useState(false)
-  const [exportError, setExportError] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
   const [picked, setPicked] = useState<Picked | null>(null)
   const [restoring, setRestoring] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -85,31 +89,36 @@ export function SettingsPage() {
     if (next === mode) return
     setMode(next)
     // Leaving a side clears its messages, so coming back always starts clean.
-    setExportError(false)
+    setExportError(null)
     if (!restoring) setPicked(null)
   }
 
   async function exportBackup(share: boolean) {
     setExporting(true)
-    setExportError(false)
+    setExportError(null)
+    let backup
     try {
-      const backup = await createBackup()
-      const file = backupFile(backup)
+      backup = await createBackup()
+    } catch {
+      setExportError("Couldn't create the backup. Try again.")
+      setExporting(false)
+      return
+    }
+    try {
       if (share) {
         try {
-          await navigator.share({ files: [file] })
+          await navigator.share({ files: [backupFile(backup, 'txt')] })
         } catch (e) {
           if (e instanceof DOMException && e.name === 'AbortError') return // closed the share sheet
-          throw e
+          setExportError("Couldn't share. Use Download instead.")
+          return
         }
       } else {
-        downloadFile(file)
+        downloadFile(backupFile(backup))
       }
       writeLastBackup(backup.exportedAt)
       setLastBackupAt(backup.exportedAt)
       navigator.vibrate?.(15)
-    } catch {
-      setExportError(true)
     } finally {
       setExporting(false)
     }
@@ -179,7 +188,7 @@ export function SettingsPage() {
               <AnimatePresence initial={false}>
                 {exportError && (
                   <Reveal key="export-error">
-                    <Notice tone="danger">Couldn't create the backup. Try again.</Notice>
+                    <Notice tone="danger">{exportError}</Notice>
                   </Reveal>
                 )}
               </AnimatePresence>
@@ -192,7 +201,7 @@ export function SettingsPage() {
               <p className="text-sm text-muted">
                 {hasActiveWorkout ? 'Finish or cancel your workout first.' : 'Everything on this phone will be replaced.'}
               </p>
-              <input ref={fileInput} type="file" accept=".json,application/json" onChange={onFileChosen} className="hidden" />
+              <input ref={fileInput} type="file" accept=".json,.txt,application/json,text/plain" onChange={onFileChosen} className="hidden" />
               <Button
                 variant="secondary"
                 className="w-full"
