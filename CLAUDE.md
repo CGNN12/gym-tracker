@@ -126,7 +126,7 @@ src/
     WorkoutSummaryPage.tsx /workouts/summary/:sessionId: Finish sonrası özet (kutlama, süre/set/hacim, egzersiz başına en iyi set, Done); geçmişte antrenman ekranının yerini alır
     WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
-    HistoryPage.tsx      biten antrenmanlar: en yeni üstte, aylara göre gruplu kartlar (süre · set · hacim, egzersiz adları), basılı tutunca silme, FIRST_PAINT_ROWS kalıbı
+    HistoryPage.tsx      biten antrenmanlar: en yeni üstte, aylara göre gruplu kartlar (ad, tarih, süre · set · hacim; egzersiz adları yok), basılı tutunca silme, FIRST_PAINT_ROWS kalıbı
     HistoryDetailPage.tsx /history/:sessionId: tarih + saat, StatTiles, açılır egzersiz satırları (salt okunur)
     SettingsPage.tsx     yer tutucu
 .github/workflows/ci.yml PR'larda ve main'de CI (lint + build); main'e push'ta CD (deploy)

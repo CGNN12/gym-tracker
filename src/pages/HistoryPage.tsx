@@ -8,7 +8,7 @@ import { EmptyState } from '../components/EmptyState'
 import { Page } from '../components/Page'
 import { db } from '../db/db'
 import { deleteSession } from '../db/sessions'
-import type { Exercise, Session } from '../db/types'
+import type { Session } from '../db/types'
 import { FIRST_PAINT_ROWS, useWarmUp } from '../lib/exerciseList'
 import { formatMinutes, formatNumber } from '../lib/format'
 import { fadeUp, stagger } from '../lib/motion'
@@ -52,31 +52,27 @@ interface MenuState {
  */
 export function HistoryPage() {
   const navigate = useNavigate()
-  // Finished workouts and the exercise names together, so the list is built in one go.
-  const data = useLiveQuery(async () => {
-    const [sessions, exercises] = await Promise.all([
-      db.sessions
-        .orderBy('startedAt')
-        .reverse()
-        .filter((s) => s.finishedAt != null)
-        .toArray(),
-      db.exercises.toArray(),
-    ])
-    return { sessions, exercisesById: new Map(exercises.map((e) => [e.id!, e])) }
-  })
+  // Finished workouts, newest first.
+  const sessions = useLiveQuery(() =>
+    db.sessions
+      .orderBy('startedAt')
+      .reverse()
+      .filter((s) => s.finishedAt != null)
+      .toArray(),
+  )
   const [menu, setMenu] = useState<MenuState | null>(null)
 
   // The history only grows: draw the first cards while the page slides in, the rest a
   // moment later (see useWarmUp).
   const warm = useWarmUp()
   const groups = useMemo(
-    () => groupByMonth(data?.sessions ?? [], warm ? Infinity : FIRST_PAINT_ROWS),
-    [data?.sessions, warm],
+    () => groupByMonth(sessions ?? [], warm ? Infinity : FIRST_PAINT_ROWS),
+    [sessions, warm],
   )
 
   return (
     <Page title="History">
-      {data && data.sessions.length === 0 && (
+      {sessions && sessions.length === 0 && (
         <EmptyState
           Icon={ClockArrowRotateLeft}
           title="No sessions yet"
@@ -84,7 +80,7 @@ export function HistoryPage() {
         />
       )}
 
-      {data && data.sessions.length > 0 && (
+      {sessions && sessions.length > 0 && (
         // Its own stagger: the list mounts after the data loads, i.e. after the page's stagger already ran.
         <motion.div variants={stagger(0.05)} initial="hidden" animate="show" className="flex flex-col gap-3">
           <AnimatePresence initial={false}>
@@ -97,7 +93,6 @@ export function HistoryPage() {
                       <motion.li key={s.id} layout="position" variants={cardVariants} exit="exit">
                         <HistoryCard
                           session={s}
-                          exercisesById={data.exercisesById}
                           lifted={menu?.session.id === s.id}
                           onOpen={navigate}
                           onLongPress={setMenu}
@@ -113,7 +108,7 @@ export function HistoryPage() {
       )}
 
       <AnimatePresence>
-        {menu && data && (
+        {menu && (
           <CardMenu
             key={menu.session.id}
             rect={menu.rect}
@@ -124,7 +119,7 @@ export function HistoryPage() {
               setMenu(null)
             }}
           >
-            <HistoryCardContent session={menu.session} exercisesById={data.exercisesById} />
+            <HistoryCardContent session={menu.session} />
           </CardMenu>
         )}
       </AnimatePresence>
@@ -134,13 +129,11 @@ export function HistoryPage() {
 
 const HistoryCard = memo(function HistoryCard({
   session,
-  exercisesById,
   lifted,
   onOpen,
   onLongPress,
 }: {
   session: Session
-  exercisesById: Map<number, Exercise>
   lifted: boolean
   onOpen: (path: string) => void
   onLongPress: (menu: MenuState) => void
@@ -162,19 +155,15 @@ const HistoryCard = memo(function HistoryCard({
         lifted ? 'invisible' : ''
       }`}
     >
-      <HistoryCardContent session={session} exercisesById={exercisesById} />
+      <HistoryCardContent session={session} />
     </button>
   )
 })
 
-/** How many exercise names a card lists before "+N". */
-const NAMES_SHOWN = 2
-
-function HistoryCardContent({ session, exercisesById }: { session: Session; exercisesById: Map<number, Exercise> }) {
+/** A history card: name, date and the totals (the exercises are in the detail page). */
+function HistoryCardContent({ session }: { session: Session }) {
   const { durationMs, sets, volume } = sessionTotals(session)
   const date = new Date(session.startedAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-  const names = session.exercises.map((e) => exercisesById.get(e.exerciseId)?.name ?? 'Deleted exercise')
-  const more = names.length - NAMES_SHOWN
 
   return (
     <div className="flex flex-col gap-2 p-4">
@@ -196,12 +185,6 @@ function HistoryCardContent({ session, exercisesById }: { session: Session; exer
           {formatNumber(volume)} kg
         </span>
       </div>
-      {names.length > 0 && (
-        <div className="truncate text-sm">
-          {names.slice(0, NAMES_SHOWN).join(', ')}
-          {more > 0 && <span className="text-muted"> +{more}</span>}
-        </div>
-      )}
     </div>
   )
 }
