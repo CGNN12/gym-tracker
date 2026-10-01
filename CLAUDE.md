@@ -93,13 +93,14 @@ src/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
     format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12"
     useNow.ts            her saniye güncellenen Date.now() (canlı sayaçlar için)
-    useWakeLock.ts       ekranı açık tutar (Screen Wake Lock; sadece HTTPS/localhost'ta çalışır)
+    useWakeLock.ts       enabled iken ekranı açık tutar (Screen Wake Lock; sadece HTTPS/localhost'ta çalışır)
     useKeyboardOpen.ts   bir yazı alanı odaktayken true (≈ ekran klavyesi açık)
     exerciseList.ts      egzersiz arama/filtre/gruplama + useWarmUp() (Egzersizler sayfası ve seçici panel ortak kullanır)
     useLongPress.ts      basılı tutma algılama (kaydırınca iptal, sonraki tıklamayı yutar, tetiklenince sayfa kaymasını durdurur, sürükleme için ilk olayı verir)
   components/
-    AppLayout.tsx        tam ekran sayfa alanı + üstünde yüzen BottomNav
+    AppLayout.tsx        tam ekran sayfa alanı + üstünde yüzen WorkoutBanner ve BottomNav
     AnimatedOutlet.tsx   animasyonlu <Outlet/>: sekmeler arası yönlü kayma, alt sayfalara "derinlik" geçişi, FrozenOutlet, KEEP_VIEW
+    WorkoutBanner.tsx    antrenman sürerken sekme sayfalarında alt menünün üstünde "devam ediyor" kartı (süre / mavi mola); uygulama geneli Wake Lock ve başka sayfada mola bitişi (titreşim + "Rest over"); --banner-space
     BottomNav.tsx        yüzen kapsül alt menü, layoutId göstergesi; klavye açıkken ve sekme olmayan sayfalarda gizlenir
     Page.tsx             sayfa iskeleti: sabit başlık + sırayla (stagger) beliren içerik
     EmptyState.tsx       ikon + başlık + açıklamalı boş durum
@@ -197,7 +198,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 
 **Yerleşik kalıplar (bunları yeniden kullan):**
 - **Kayan seçim göstergesi:** `layoutId`'li tek bir paylaşılan eleman (BottomNav, ChipPicker). Her bileşen örneğine ayrı `layoutId` için `useId()` kullan.
-- **Sayfa geçişleri:** `AnimatedOutlet` sayfaları sekme sırasına göre yatay kaydırır (sağdan/soldan +48px) ve soluklaştırır. Her sayfa `absolute inset-0` ve kendi kaydırma alanına sahip. `FrozenOutlet`, çıkan sayfanın içeriğini korur.
+- **Sayfa geçişleri:** `AnimatedOutlet` sayfaları sekme sırasına göre yatay kaydırır (sağdan/soldan +48px) ve soluklaştırır. Bir alt sayfaya girip çıkarken, sekmeler arası olsa bile, her zaman derinlik geçişi kullanılır. Her sayfa `absolute inset-0` ve kendi kaydırma alanına sahip. `FrozenOutlet`, çıkan sayfanın içeriğini korur.
 - **Liste öğelerinin giriş/çıkışı:** `AnimatePresence` + variants. "Bu değişiklik animasyonlu mu olmalı?" bilgisini **`custom`** ile ilet. Bu bilgi zaten çıkmakta olan öğelere de ulaşır.
 - **Sayı/değer değişimleri:** Elemanı değere göre key'le ve kaydır (`RestTimePicker`).
 - **Mikro etkileşimler:** Chip ve butonlarda `whileTap={{ scale: pressScale }}`. Uzun listelerde her satır için motion bileşeni yerine CSS `active:scale-[0.98]` kullan.
@@ -222,6 +223,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Her tuşta layout animasyonu yok:** Aramada layout animasyonu çalıştırma. Sadece filtreye dokunmak gibi tekil değişikliklerde çalıştır. Arama → liste için `useDeferredValue` kullan.
 - **Gereksiz render yok:** Liste satırlarını `memo` ile sar, callback'leri `useCallback` ile sabit tut.
 - **Sayfa tek seferde kurulsun:** Bir sayfanın ihtiyaç duyduğu veriyi **tek bir `useLiveQuery`**'de birlikte yükle (gerekirse `Promise.all`) ve içeriği veri hazır olunca bir kerede çiz. Art arda gelen sorgular sayfayı kayma animasyonunun ortasında birkaç dalga halinde kurar ve kare düşürür. Ayrıca liste ilk çizimde boş kalırsa `AnimatePresence initial={false}` işe yaramaz, kartlar sonradan "yeni eklenmiş" gibi animasyon oynatır (`WorkoutEditorPage`).
+- **Geçiş sırasında kökte değişken değiştirme:** `<html>` üzerindeki bir CSS değişkenini değiştirmek bütün sayfayı yeniden stillendirir. `--banner-space` bu yüzden sadece antrenman başlarken/biterken değişir (kart → antrenman geçişindeki kasmanın nedeniydi).
 - **Blur'dan kaçın:** **Yapışkan veya kayan öğelerde ve tam ekran arka planlarda `backdrop-blur` kullanma.** Drawer arka planı "blur" değil, opak. Alt menünün bulanıklığı sadece menü görünür ve hareketsizken açık, kayarken kapalı (`BottomNav`).
 - **Performansı production build'de değerlendir** (`npm run preview`). Geliştirme sunucusu, React'in geliştirme modu ve StrictMode yüzünden çok daha yavaş.
 

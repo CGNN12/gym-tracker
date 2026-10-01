@@ -23,7 +23,6 @@ import { formatDuration, formatElapsed } from '../lib/format'
 import { fadeUp, spring, stagger } from '../lib/motion'
 import { useKeyboardOpen } from '../lib/useKeyboardOpen'
 import { useNow } from '../lib/useNow'
-import { useWakeLock } from '../lib/useWakeLock'
 
 interface LiveData {
   session: Session
@@ -83,9 +82,6 @@ function LiveWorkout({ data }: { data: LiveData }) {
   // Exercise whose rest time is being edited in the rest sheet (null = closed).
   const [restFor, setRestFor] = useState<number | null>(null)
   const keyboardOpen = useKeyboardOpen()
-
-  // The screen stays on for the whole workout (a sleeping phone mid-set is no use).
-  useWakeLock()
 
   // ---- Saving: every change goes to the database right away -------------------------------
   const firstRender = useRef(true)

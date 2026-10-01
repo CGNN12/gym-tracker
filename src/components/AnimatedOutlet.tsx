@@ -36,8 +36,11 @@ export function AnimatedOutlet() {
   if (pathname !== prevPath) {
     setPrevPath(pathname)
     if (!isKeepView(state)) {
-      const tabMove = Math.sign(tabIndexOf(pathname) - tabIndexOf(prevPath))
-      setDirection(tabMove !== 0 ? tabMove : 2 * Math.sign(pathDepth(pathname) - pathDepth(prevPath)))
+      // Going into a page below a tab (or back out) always "pushes", even across tabs
+      // (e.g. Exercises → the workout screen from the in-progress banner); otherwise
+      // the tabs' order decides.
+      const depthMove = Math.sign(pathDepth(pathname) - pathDepth(prevPath))
+      setDirection(depthMove !== 0 ? 2 * depthMove : Math.sign(tabIndexOf(pathname) - tabIndexOf(prevPath)))
       setPageKey(pathname)
     }
   }
@@ -51,11 +54,12 @@ export function AnimatedOutlet() {
         initial="enter"
         animate="center"
         exit="exit"
-        // Tab pages leave room at the bottom for the floating tab bar. Pages below a tab
+        // Tab pages leave room at the bottom for the floating tab bar (and the in-progress
+        // banner during a workout, via --banner-space set by WorkoutBanner). Pages below a tab
         // (e.g. the workout editor) hide the tab bar and end with their own sticky bottom
         // bar, which handles the safe area itself, so they get no bottom padding.
         className={`absolute inset-0 overflow-y-auto overscroll-contain px-4 pt-[max(1.5rem,env(safe-area-inset-top))] ${
-          isTabRoot(pathname) ? 'pb-[calc(env(safe-area-inset-bottom)+7.5rem)]' : ''
+          isTabRoot(pathname) ? 'pb-[calc(env(safe-area-inset-bottom)+7.5rem+var(--banner-space,0rem))]' : ''
         }`}
       >
         <FrozenOutlet />
