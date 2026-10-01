@@ -165,7 +165,7 @@ SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, rir, completedA
 - `db.on('populate')` egzersizleri sadece bir kez, veritabanı ilk oluşturulduğunda yükler.
 - **Hazır ve özel egzersizler:** Hazır egzersizler `isCustom: false` ile gelir ve silinemez, sadece düzenlenebilir. Kullanıcının eklediği egzersizlerde `isCustom: true` olur.
 - Aynı isimli egzersizler büyük/küçük harfe bakılmadan reddedilir (bkz. `ExerciseFormSheet`).
-- **Yedekleme:** Dosya `{ app: 'gym-tracker', format, schemaVersion, exportedAt, data: { exercises, workouts, sessions, setLogs } }`, id'ler dahil (session ve SetLog'lar id'lere bağlı). Import sadece **"her şeyi değiştir"** (birleştirme yok, kullanıcı kararı). `schemaVersion > db.verno` olan yedek reddedilir. Şemaya `version(2)` eklenirse `parseBackup`/`restoreBackup` eski yedekleri de yükseltmeli.
+- **Yedekleme:** Dosya `{ app: 'gym-tracker', format, schemaVersion, exportedAt, data: { exercises, workouts, sessions, setLogs } }`, id'ler dahil (session ve SetLog'lar id'lere bağlı). Import sadece **"her şeyi değiştir"** (birleştirme yok, kullanıcı kararı). `schemaVersion > db.verno` olan yedek reddedilir. **Share `.txt` dosyası paylaşır** (içerik yine JSON): Chrome sadece sabit bir dosya türü listesini paylaşır, `.json` listede yok ve `canShare()` türü kontrol etmez, `share()` `NotAllowedError` ile reddeder. Download `.json` kalır; Restore ikisini de kabul eder (içeriğe bakar). Şemaya `version(2)` eklenirse `parseBackup`/`restoreBackup` eski yedekleri de yükseltmeli.
 - Bileşenlerde veri okumak için `useLiveQuery` kullan. Veri değişince otomatik güncellenir. `undefined` dönmesi "hâlâ yükleniyor" demektir.
 
 ---
@@ -340,5 +340,4 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
    - Workouts listesinde basılı tutma menüsü açıkken Android geri tuşu menüyü kapatsın (şu an bir önceki sayfaya gidiyor)
    - her PR için Cloudflare önizleme linkleri (+ tasarım review'u için taslak PR'lar)
    - kişisel rekorlar
-   - yedeklemede Share butonunun Android'de gerçekten çıkıp çıkmadığını canlı sitede (HTTPS) kontrol et; `.json` Chrome'un paylaşılabilir dosya türlerinde yoksa gizli kalır
    - **Egzersiz bazında gelişim/grafik sayfası istenmiyor** (kullanıcı kararı, tekrar önerme)

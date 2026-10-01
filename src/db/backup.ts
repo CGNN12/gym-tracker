@@ -59,15 +59,26 @@ export async function createBackup(): Promise<Backup> {
   })
 }
 
+/**
+ * How the backup file is labelled. The content is the same JSON either way:
+ * - 'json': for Download.
+ * - 'txt': for Share. Chrome only shares a fixed list of file types (images, video, audio,
+ *   pdf, txt, csv…); .json isn't on it, so sharing it is rejected with NotAllowedError.
+ * Restore checks the content, not the name, so both open fine.
+ */
+export type BackupFileKind = 'json' | 'txt'
+
 /** e.g. "gym-tracker-backup-2026-10-02.json" (local date). */
-export function backupFileName(exportedAt: number): string {
+export function backupFileName(exportedAt: number, kind: BackupFileKind = 'json'): string {
   const d = new Date(exportedAt)
   const pad = (n: number) => String(n).padStart(2, '0')
-  return `${APP_ID}-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`
+  return `${APP_ID}-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.${kind}`
 }
 
-export function backupFile(backup: Backup): File {
-  return new File([JSON.stringify(backup)], backupFileName(backup.exportedAt), { type: 'application/json' })
+export function backupFile(backup: Backup, kind: BackupFileKind = 'json'): File {
+  return new File([JSON.stringify(backup)], backupFileName(backup.exportedAt, kind), {
+    type: kind === 'json' ? 'application/json' : 'text/plain',
+  })
 }
 
 /** Thrown for files that can't be restored; the message is shown to the user as is. */
