@@ -94,6 +94,7 @@ src/
     format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatMinutes(ms) → "48 min", formatNumber → "2,040"
     sessionStats.ts      workingSets, setVolume, bestSet (en ağır, eşitse çok tekrarlı), sessionTotals (süre/set/hacim) — ısınma setleri sayılmaz
     setNumbers.ts        setLabels (W, 1, 2…), matchPrevious (ısınma↔ısınma, normal↔normal), setName
+    workoutText.ts       workoutText (biten antrenman → düz metin: başlık, tarih·saat·süre, özet, egzersiz başına setler; W ve RIR dahil), copyText (Clipboard API, http'de execCommand yedeği)
     useNow.ts            her saniye güncellenen Date.now() (canlı sayaçlar için)
     useWakeLock.ts       enabled iken ekranı açık tutar (Screen Wake Lock; sadece HTTPS/localhost'ta çalışır)
     useKeyboardOpen.ts   bir yazı alanı odaktayken true (≈ ekran klavyesi açık)
@@ -127,7 +128,7 @@ src/
     WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
     HistoryPage.tsx      biten antrenmanlar: en yeni üstte, aylara göre gruplu kartlar (ad, tarih, süre · set · hacim; egzersiz adları yok), basılı tutunca silme, FIRST_PAINT_ROWS kalıbı
-    HistoryDetailPage.tsx /history/:sessionId: tarih + saat, StatTiles, açılır egzersiz satırları (salt okunur)
+    HistoryDetailPage.tsx /history/:sessionId: tarih + saat, sağda kopyala butonu (metin olarak panoya, ✓ geri bildirimi), StatTiles, açılır egzersiz satırları (salt okunur)
     SettingsPage.tsx     yer tutucu
 .github/workflows/ci.yml PR'larda ve main'de CI (lint + build); main'e push'ta CD (deploy)
 wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = single-page-application
