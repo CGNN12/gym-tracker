@@ -78,7 +78,7 @@ Her commit'ten önce `npm run build` **ve** `npm run lint` temiz geçmeli. Uyar�
 ```
 src/
   main.tsx               createBrowserRouter (data router, useBlocker için gerekli) + MotionConfig(reducedMotion="user") + requestPersistentStorage()
-  App.tsx                appRoutes (JSX): <AppLayout> → /workouts /workouts/live /workouts/summary/:sessionId /workouts/:workoutId /exercises /history /settings; "/" ve "*" → /workouts
+  App.tsx                appRoutes (JSX): <AppLayout> → /workouts /workouts/live /workouts/summary/:sessionId /workouts/:workoutId /exercises /history /history/:sessionId /settings; "/" ve "*" → /workouts
   navigation.ts          TABS (sırası sayfa geçiş yönünü belirler), tabIndexOf(), isTabRoot(), pathDepth(), KEEP_VIEW
   index.css              import sırası: tailwindcss → @heroui/styles → theme.css → heroui-fixes.css (SIRA ÖNEMLİ)
   theme.css              siyah/beyaz/yeşil/mavi tema (HeroUI değişkenlerinin ezilmesi) + Tailwind `rest` rengi + placeholder düzeltmesi
@@ -86,12 +86,13 @@ src/
   db/
     types.ts             Exercise, Workout, WorkoutExercise, TemplateSet, Session, SetLog, MUSCLE_GROUPS, EQUIPMENT
     workouts.ts          şablon kaydet/sil, aynı isim kontrolü, deleteExercise (egzersizi şablonlardan da temizler), set sabitleri
-    sessions.ts          canlı antrenman: başlat (tek aktif), canlı durumu kaydet, bitir (SetLog'lar tek transaction'da), iptal, getPreviousSets
+    sessions.ts          canlı antrenman: başlat (tek aktif), canlı durumu kaydet, bitir (SetLog'lar tek transaction'da), iptal, getPreviousSets; deleteSession (geçmişten, SetLog'larıyla)
     db.ts                Dexie şeması v1, ilk açılışta seed, requestPersistentStorage()
     seedExercises.ts     varsayılan mola süreleriyle 105 İngilizce egzersiz
   lib/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
     format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatMinutes(ms) → "48 min", formatNumber → "2,040"
+    sessionStats.ts      setVolume, bestSet (en ağır, eşitse çok tekrarlı), sessionTotals (süre/set/hacim)
     useNow.ts            her saniye güncellenen Date.now() (canlı sayaçlar için)
     useWakeLock.ts       enabled iken ekranı açık tutar (Screen Wake Lock; sadece HTTPS/localhost'ta çalışır)
     useKeyboardOpen.ts   bir yazı alanı odaktayken true (≈ ekran klavyesi açık)
@@ -114,6 +115,8 @@ src/
     LiveSetList.tsx      antrenmandaki setler: SET | PREVIOUS | KG | REPS | RIR | ✓ (tik, kg+tekrar dolunca belirir), sola kaydırarak silme; LiveSet (bellekteki React anahtarlı set)
     UndoToast.tsx        "X removed · Undo" kapsülü, 5 sn (eriyen çizgi)
     FinishButton.tsx     "dolan kapsül": tamamlanan setlerle yeşille dolan Finish butonu
+    CardMenu.tsx         basılı tutma menüsü: ekran kararır, kartın kopyası kalkar, iki dokunuşlu Delete (Workouts ve History)
+    WorkoutStats.tsx     StatTiles (süre/set/hacim, isteğe bağlı sayma animasyonu) + ExerciseSummaryRow (dokununca bütün setler); özet ve geçmiş detayı ortak
     ConfirmDeleteButton.tsx iki dokunuşlu silme butonu (iconWhenArmed: sabit genişlik, çöp ikonu)
   pages/
     WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), ▶ ile antrenman başlatma, basılı tutunca silme menüsü
@@ -121,7 +124,8 @@ src/
     WorkoutSummaryPage.tsx /workouts/summary/:sessionId: Finish sonrası özet (kutlama, süre/set/hacim, egzersiz başına en iyi set, Done); geçmişte antrenman ekranının yerini alır
     WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
-    HistoryPage.tsx      yer tutucu
+    HistoryPage.tsx      biten antrenmanlar: en yeni üstte, aylara göre gruplu kartlar (süre · set · hacim, egzersiz adları), basılı tutunca silme, FIRST_PAINT_ROWS kalıbı
+    HistoryDetailPage.tsx /history/:sessionId: tarih + saat, StatTiles, açılır egzersiz satırları (salt okunur)
     SettingsPage.tsx     yer tutucu
 .github/workflows/ci.yml PR'larda ve main'de CI (lint + build); main'e push'ta CD (deploy)
 wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = single-page-application
@@ -207,7 +211,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Alt sayfalar (ör. `/workouts/3`):** Alt menü gizlenir, sayfa sağdan gelir (`AnimatedOutlet` derinlik geçişi). Ana aksiyon (Save) sayfanın sonunda **sabit bir alt bar**da durur: siyah zemin + üstünde geçiş gölgesi. Sayfanın alt boşluğu yoktur, bar safe-area'yı kendisi karşılar.
 - **Sadece adresi değiştirmek:** `navigate(path, { replace: true, state: KEEP_VIEW })` sayfa geçişi olmadan URL'yi günceller (ör. yeni şablon ilk kaydedilince `/workouts/new` → `/workouts/5`).
 - **Kaydırarak silme:** Motion `drag="x"` + `dragDirectionLock`, arkada kırmızı çöp alanı (`SetList`).
-- **Basılı tutma menüsü:** `useLongPress` + portal: ekran kararır, kartın kopyası yerinden büyüyerek kalkar, altında aksiyon (`WorkoutsPage`).
+- **Basılı tutma menüsü:** `useLongPress` + `CardMenu` (portal): ekran kararır, kartın kopyası yerinden büyüyerek kalkar, altında aksiyon (`WorkoutsPage`, `HistoryPage`).
 - **Basılı tutup sürükleyerek sıralama:** Motion `Reorder` + `dragListener={false}`. `useLongPress` tetiklenince `dragControls.start(event)` ile aynı parmaktan sürükleme başlar. Tutamak yok (kullanıcının seçimi). `Reorder` kenarlarda sayfayı kendisi kaydırır (`WorkoutEditorPage` → `ExerciseItem`, `LiveWorkoutPage` → `LiveExerciseItem`). **Sadece sürüklenen kart** başlığına küçülür, tek seferde (bütün kartları küçültmek parmağı karttan koparıyordu). Sürüklemenin bittiğini `onDragEnd` değil `pointerup` söyler (hiç hareket etmeden bırakılan basılı tutma bir sürükleme olmaz).
 - **Sürükleyerek silme (antrenman):** Sürüklerken üst kapsül çöp kutusuna dönüşür; parmak kapsülün alt kenarının üstündeyse kırmızı + titreşim, bırakınca silinir ve 5 sn **Undo** sunulur. Antrenmanda egzersiz silmenin tek yolu bu (kartta Remove yok).
 
@@ -319,16 +323,14 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - #10 antrenman şablonları (liste, düzenleyici, set hedefleri, mola hapı, basılı tutarak silme)
 - #11 şablonda egzersizleri basılı tutup sürükleyerek sıralama
 - #12–#15 antrenman kartı çerçevesi, uygulama ikonu, ana ekran adı, düzenleyiciye girişteki kasma
-- #16–#19 + özet ekranı: **canlı antrenman** (başlatma, set tikleme, Previous/RIR, Finish/Cancel, mola + titreşim + Wake Lock, "devam ediyor" kartı, antrenmanda set/egzersiz ekleme, sıralama, sürükleyerek silme + Undo, Finish sonrası özet)
+- #16–#20 **canlı antrenman** (başlatma, set tikleme, Previous/RIR, Finish/Cancel, mola + titreşim + Wake Lock, "devam ediyor" kartı, antrenmanda set/egzersiz ekleme, sıralama, sürükleyerek silme + Undo, Finish sonrası özet)
+- Geçmiş: aylara göre gruplu liste, antrenman detayı, basılı tutarak silme
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 
-1. **Geçmiş:**
-   - biten antrenmanların listesi
-   - antrenman detayı (`WorkoutSummaryPage` yeniden kullanılabilir)
-   - egzersiz bazında gelişim
-2. **Ayarlar:** Bütün veritabanının JSON olarak dışa/içe aktarılması (yedekleme). Önemli, çünkü veriler sadece telefonda duruyor.
-3. **İsteğe bağlı / kullanıcının sonraya bıraktıkları:**
+1. **Ayarlar:** Bütün veritabanının JSON olarak dışa/içe aktarılması (yedekleme). Önemli, çünkü veriler sadece telefonda duruyor.
+2. **İsteğe bağlı / kullanıcının sonraya bıraktıkları:**
    - Workouts listesinde basılı tutma menüsü açıkken Android geri tuşu menüyü kapatsın (şu an bir önceki sayfaya gidiyor)
    - her PR için Cloudflare önizleme linkleri (+ tasarım review'u için taslak PR'lar)
-   - grafikler ve kişisel rekorlar
+   - kişisel rekorlar
+   - **Egzersiz bazında gelişim/grafik sayfası istenmiyor** (kullanıcı kararı, tekrar önerme)
