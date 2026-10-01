@@ -36,3 +36,12 @@ const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }
 export function formatNumber(n: number): string {
   return numberFormat.format(n)
 }
+
+/** How long ago a moment was, in calendar days: "today", "yesterday", "3 days ago". */
+export function formatDaysAgo(at: number, now = Date.now()): string {
+  const startOfDay = (ms: number) => new Date(ms).setHours(0, 0, 0, 0)
+  const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000)
+  if (days <= 0) return 'today'
+  if (days === 1) return 'yesterday'
+  return `${days} days ago`
+}
