@@ -72,6 +72,12 @@ export interface Workout {
   exercises: WorkoutExercise[]
   createdAt: number
   updatedAt: number
+  /**
+   * Position in the Workouts list (0 = top), set when the user drags templates around.
+   * Missing until the first reorder (and on templates created after it): those follow
+   * the ordered ones, oldest first. Not indexed, so no schema version was needed.
+   */
+  order?: number
 }
 
 /** A set inside a session. Values are null until typed; completedAt is null until the set is ticked. */

@@ -35,6 +35,22 @@ export async function saveWorkout(id: number | undefined, name: string, exercise
 }
 
 /**
+ * Display order of the Workouts list: templates with an `order` first (by order), then
+ * the rest by creation time — so before any reorder the list is in creation order, and
+ * templates created after a reorder are added at the end.
+ */
+export function compareWorkouts(a: Workout, b: Workout): number {
+  return (a.order ?? Infinity) - (b.order ?? Infinity) || a.createdAt - b.createdAt
+}
+
+/** Saves a new list order (ids top to bottom), one transaction. */
+export async function reorderWorkouts(ids: number[]): Promise<void> {
+  await db.transaction('rw', db.workouts, async () => {
+    await Promise.all(ids.map((id, order) => db.workouts.update(id, { order })))
+  })
+}
+
+/**
  * Deletes a template. Past sessions are untouched: they keep their own copy of the
  * template name (Session.workoutName), so history never changes.
  */

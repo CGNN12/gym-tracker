@@ -1,8 +1,8 @@
 import { LayoutList, PlayFill, Plus } from '@gravity-ui/icons'
 import { AlertDialog, Button, Chip } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { AnimatePresence, motion, type Variants } from 'motion/react'
-import { useRef, useState } from 'react'
+import { AnimatePresence, motion, Reorder, useDragControls, type Variants } from 'motion/react'
+import { useRef, useState, type Ref } from 'react'
 import { useNavigate } from 'react-router'
 import { CardMenu } from '../components/CardMenu'
 import { EmptyState } from '../components/EmptyState'
@@ -10,7 +10,7 @@ import { Page } from '../components/Page'
 import { db } from '../db/db'
 import { startSession } from '../db/sessions'
 import type { Exercise, Workout } from '../db/types'
-import { deleteWorkout } from '../db/workouts'
+import { compareWorkouts, deleteWorkout, reorderWorkouts } from '../db/workouts'
 import { fadeUp, pressScale, stagger } from '../lib/motion'
 import { useLongPress } from '../lib/useLongPress'
 
@@ -28,10 +28,44 @@ interface MenuState {
 
 export function WorkoutsPage() {
   const navigate = useNavigate()
-  // Templates in creation order, so e.g. Push / Pull / Legs stay in the order they were made.
-  const workouts = useLiveQuery(async () => (await db.workouts.toArray()).sort((a, b) => a.createdAt - b.createdAt))
+  // The user's order (dragged), otherwise creation order (see compareWorkouts).
+  const workouts = useLiveQuery(async () => (await db.workouts.toArray()).sort(compareWorkouts))
   const exercisesById = useLiveQuery(async () => new Map((await db.exercises.toArray()).map((e) => [e.id!, e])))
   const [menu, setMenu] = useState<MenuState | null>(null)
+  // true while the menu leaves because the long press turned into a drag (quick exit, see CardMenu).
+  const [menuToDrag, setMenuToDrag] = useState(false)
+
+  // ---- Reordering ----------------------------------------------------------------------
+  // While a card is dragged (and until the saved order comes back from the database), the
+  // list shows this local order, which Reorder updates as the card passes others.
+  const [dragOrder, setDragOrder] = useState<Workout[] | null>(null)
+  const [dragging, setDragging] = useState(false)
+  // Mirror of dragOrder for the drag-end handler (a state value there would be stale).
+  const dragOrderRef = useRef<Workout[] | null>(null)
+
+  // The database now has the new order: drop the local copy (no snap back in between).
+  if (dragOrder && !dragging && workouts && sameOrder(workouts, dragOrder)) setDragOrder(null)
+
+  function changeOrder(next: Workout[]) {
+    dragOrderRef.current = next
+    setDragOrder(next)
+  }
+
+  function startDrag() {
+    if (!workouts) return
+    setMenuToDrag(true)
+    setMenu(null)
+    changeOrder(workouts)
+    setDragging(true)
+  }
+
+  async function endDrag() {
+    const order = dragOrderRef.current
+    if (order && workouts && !sameOrder(workouts, order)) await reorderWorkouts(order.map((w) => w.id!))
+    setDragging(false)
+  }
+
+  const list = dragOrder ?? workouts
   // Name of the workout already in progress, when ▶ was tapped on a template (null = closed).
   const [activeName, setActiveName] = useState<string | null>(null)
 
@@ -61,28 +95,42 @@ export function WorkoutsPage() {
         />
       )}
 
-      {!loading && workouts.length > 0 && (
+      {!loading && list && list.length > 0 && (
         // Its own stagger: the list mounts after the data loads, i.e. after the page's stagger already ran.
-        <motion.ul variants={stagger(0.05)} initial="hidden" animate="show" className="flex flex-col gap-3">
+        // Reorder: hold a card, then move the finger to drag it (see WorkoutItem).
+        <Reorder.Group
+          as="ul"
+          axis="y"
+          values={list}
+          onReorder={changeOrder}
+          variants={stagger(0.05)}
+          initial="hidden"
+          animate="show"
+          className="flex flex-col gap-3"
+        >
           <AnimatePresence initial={false}>
-            {workouts.map((w) => (
-              <motion.li key={w.id} layout="position" variants={cardVariants} exit="exit">
-                <WorkoutCard
-                  workout={w}
-                  exercisesById={exercisesById}
-                  // The long-pressed card hides while its "lifted" copy is shown on top.
-                  lifted={menu?.workout.id === w.id}
-                  onOpen={() => navigate(`/workouts/${w.id}`)}
-                  onStart={() => start(w)}
-                  onLongPress={(rect) => setMenu({ workout: w, rect })}
-                />
-              </motion.li>
+            {list.map((w) => (
+              <WorkoutItem
+                key={w.id}
+                workout={w}
+                exercisesById={exercisesById}
+                // The long-pressed card hides while its "lifted" copy is shown on top.
+                lifted={menu?.workout.id === w.id}
+                onOpen={() => navigate(`/workouts/${w.id}`)}
+                onStart={() => start(w)}
+                onLongPress={(rect) => {
+                  setMenuToDrag(false)
+                  setMenu({ workout: w, rect })
+                }}
+                onDragStart={startDrag}
+                onDragEnd={endDrag}
+              />
             ))}
           </AnimatePresence>
-        </motion.ul>
+        </Reorder.Group>
       )}
 
-      <AnimatePresence>
+      <AnimatePresence custom={menuToDrag}>
         {menu && exercisesById && (
           <CardMenu
             key={menu.workout.id}
@@ -117,29 +165,114 @@ export function WorkoutsPage() {
   )
 }
 
-function WorkoutCard({
+/** Same order of ids? */
+function sameOrder(a: Workout[], b: Workout[]): boolean {
+  return a.length === b.length && a.every((w, i) => w.id === b[i].id)
+}
+
+/** Finger movement (px) after the long press that turns the menu into a drag. */
+const DRAG_START_PX = 10
+
+/**
+ * One template in the list. Holding it opens the Delete menu; moving the finger (still
+ * down) after that closes the menu and drags the card instead, from the same touch.
+ * Letting go without moving keeps the menu open.
+ */
+function WorkoutItem({
+  ref,
   workout,
   exercisesById,
   lifted,
   onOpen,
   onStart,
   onLongPress,
+  onDragStart,
+  onDragEnd,
 }: {
+  ref?: Ref<HTMLLIElement>
   workout: Workout
   exercisesById: Map<number, Exercise>
   lifted: boolean
   onOpen: () => void
   onStart: () => void
   onLongPress: (rect: DOMRect) => void
+  onDragStart: () => void
+  onDragEnd: () => void
 }) {
+  const controls = useDragControls()
   const cardRef = useRef<HTMLDivElement>(null)
-  const longPress = useLongPress(() => {
+  const longPress = useLongPress((_, down) => {
     navigator.vibrate?.(10) // a short tick, where supported (Android Chrome)
     // Measure the whole card (the wrapper), not only the tappable area inside it.
     onLongPress(cardRef.current!.getBoundingClientRect())
+
+    // Watch the same finger: if it moves, switch from the menu to dragging. (useLongPress
+    // already blocks page scrolling until the finger lifts.)
+    let dragging = false
+    const move = (e: PointerEvent) => {
+      if (dragging || Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < DRAG_START_PX) return
+      dragging = true
+      onDragStart()
+      controls.start(e)
+    }
+    const end = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      if (dragging) onDragEnd()
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
   })
   const canStart = workout.exercises.length > 0
 
+  return (
+    <Reorder.Item
+      // `ref` lets AnimatePresence measure the item when it's removed.
+      ref={ref}
+      value={workout}
+      dragListener={false}
+      dragControls={controls}
+      variants={cardVariants}
+      exit="exit"
+      // Lifted look while dragging (the item is also raised above the others by Reorder).
+      whileDrag={{ scale: 1.03, boxShadow: '0 16px 40px rgba(0,0,0,0.8)' }}
+      className="relative rounded-3xl"
+    >
+      <WorkoutCard
+        cardRef={cardRef}
+        workout={workout}
+        exercisesById={exercisesById}
+        lifted={lifted}
+        canStart={canStart}
+        longPress={longPress}
+        onOpen={onOpen}
+        onStart={onStart}
+      />
+    </Reorder.Item>
+  )
+}
+
+function WorkoutCard({
+  cardRef,
+  workout,
+  exercisesById,
+  lifted,
+  canStart,
+  longPress,
+  onOpen,
+  onStart,
+}: {
+  cardRef: Ref<HTMLDivElement>
+  workout: Workout
+  exercisesById: Map<number, Exercise>
+  lifted: boolean
+  canStart: boolean
+  longPress: ReturnType<typeof useLongPress>
+  onOpen: () => void
+  onStart: () => void
+}) {
   return (
     // Two buttons side by side (a button can't contain another one): the card itself opens
     // the editor, ▶ starts the workout. The card shrinks when its own area is pressed.
