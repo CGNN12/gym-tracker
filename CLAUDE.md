@@ -78,7 +78,7 @@ Her commit'ten önce `npm run build` **ve** `npm run lint` temiz geçmeli. Uyar�
 ```
 src/
   main.tsx               createBrowserRouter (data router, useBlocker için gerekli) + MotionConfig(reducedMotion="user") + requestPersistentStorage()
-  App.tsx                appRoutes (JSX): <AppLayout> → /workouts /workouts/live /workouts/:workoutId /exercises /history /settings; "/" ve "*" → /workouts
+  App.tsx                appRoutes (JSX): <AppLayout> → /workouts /workouts/live /workouts/summary/:sessionId /workouts/:workoutId /exercises /history /settings; "/" ve "*" → /workouts
   navigation.ts          TABS (sırası sayfa geçiş yönünü belirler), tabIndexOf(), isTabRoot(), pathDepth(), KEEP_VIEW
   index.css              import sırası: tailwindcss → @heroui/styles → theme.css → heroui-fixes.css (SIRA ÖNEMLİ)
   theme.css              siyah/beyaz/yeşil/mavi tema (HeroUI değişkenlerinin ezilmesi) + Tailwind `rest` rengi + placeholder düzeltmesi
@@ -91,7 +91,7 @@ src/
     seedExercises.ts     varsayılan mola süreleriyle 105 İngilizce egzersiz
   lib/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
-    format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12"
+    format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatMinutes(ms) → "48 min", formatNumber → "2,040"
     useNow.ts            her saniye güncellenen Date.now() (canlı sayaçlar için)
     useWakeLock.ts       enabled iken ekranı açık tutar (Screen Wake Lock; sadece HTTPS/localhost'ta çalışır)
     useKeyboardOpen.ts   bir yazı alanı odaktayken true (≈ ekran klavyesi açık)
@@ -118,6 +118,7 @@ src/
   pages/
     WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), ▶ ile antrenman başlatma, basılı tutunca silme menüsü
     LiveWorkoutPage.tsx  /workouts/live: devam eden antrenman, yüzen üst kapsül (süre + Finish), mola (+ klavye açıkken başlıkta mini sayaç), set/egzersiz ekleme, basılı tutup sıralama, üst kapsüle sürükleyerek silme + Undo, eksik set uyarısı, en altta Cancel
+    WorkoutSummaryPage.tsx /workouts/summary/:sessionId: Finish sonrası özet (kutlama, süre/set/hacim, egzersiz başına en iyi set, Done); geçmişte antrenman ekranının yerini alır
     WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
     HistoryPage.tsx      yer tutucu
@@ -317,25 +318,17 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - #9 CLAUDE.md
 - #10 antrenman şablonları (liste, düzenleyici, set hedefleri, mola hapı, basılı tutarak silme)
 - #11 şablonda egzersizleri basılı tutup sürükleyerek sıralama
+- #12–#15 antrenman kartı çerçevesi, uygulama ikonu, ana ekran adı, düzenleyiciye girişteki kasma
+- #16–#19 + özet ekranı: **canlı antrenman** (başlatma, set tikleme, Previous/RIR, Finish/Cancel, mola + titreşim + Wake Lock, "devam ediyor" kartı, antrenmanda set/egzersiz ekleme, sıralama, sürükleyerek silme + Undo, Finish sonrası özet)
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 
-1. **Canlı antrenman:**
-   - bir şablonu başlatınca `Session` oluşur
-   - geçen süre `startedAt`'ten hesaplanır
-   - her set için kg × tekrar kaydı (`SetLog`)
-   - her egzersizde geçen seferki değerler gösterilir ("Previous" sütunu burada, şablonda değil)
-   - her setten sonra mavi mola geri sayımı. **Mola süresi antrenman SIRASINDA da değiştirilebilmeli** (`RestTimePicker`'ı yeniden kullan)
-   - mola bitince titreşim (`navigator.vibrate`)
-   - Wake Lock API ile ekranın açık tutulması
-   - antrenmanı bitirme ya da iptal etme
-   - uygulama kapanıp açılınca yarım kalan antrenmana devam edebilme
-2. **Geçmiş:**
+1. **Geçmiş:**
    - biten antrenmanların listesi
-   - antrenman detayı
+   - antrenman detayı (`WorkoutSummaryPage` yeniden kullanılabilir)
    - egzersiz bazında gelişim
-3. **Ayarlar:** Bütün veritabanının JSON olarak dışa/içe aktarılması (yedekleme). Önemli, çünkü veriler sadece telefonda duruyor.
-4. **İsteğe bağlı / kullanıcının sonraya bıraktıkları:**
+2. **Ayarlar:** Bütün veritabanının JSON olarak dışa/içe aktarılması (yedekleme). Önemli, çünkü veriler sadece telefonda duruyor.
+3. **İsteğe bağlı / kullanıcının sonraya bıraktıkları:**
    - Workouts listesinde basılı tutma menüsü açıkken Android geri tuşu menüyü kapatsın (şu an bir önceki sayfaya gidiyor)
    - her PR için Cloudflare önizleme linkleri (+ tasarım review'u için taslak PR'lar)
    - grafikler ve kişisel rekorlar

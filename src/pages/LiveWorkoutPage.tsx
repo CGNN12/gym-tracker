@@ -315,7 +315,9 @@ function LiveWorkout({ data }: { data: LiveData }) {
 
   async function finish() {
     await finishSession(session.id!, fromLive(visible))
-    leave()
+    // The summary takes this page's place in the history: Back from it goes to where
+    // the workout was opened from, never back into a finished workout.
+    navigate(`/workouts/summary/${session.id}`, { replace: true })
   }
 
   async function cancel() {
