@@ -110,13 +110,14 @@ src/
     RestCapsule.tsx      antrenmandaki mola geri sayımı: altta yüzen kapsül, eriyen dolgu, dokununca −30/Skip/+30, "Rest over"
     ExerciseFormSheet.tsx HeroUI Drawer tabanlı alt panel: egzersiz ekleme/düzenleme
     ExercisePickerSheet.tsx şablona egzersiz seçme paneli (arama, filtre, çoklu seçim)
-    SetList.tsx          şablondaki setler: SET | KG | REPS satırları, sola kaydırarak silme, "Add set"; NumberCell'i de dışa açar
-    LiveSetList.tsx      antrenmandaki setler: SET | PREVIOUS | KG | REPS | RIR | ✓ (tik, kg+tekrar dolunca belirir)
+    SetList.tsx          şablondaki setler: SET | KG | REPS satırları, sola kaydırarak silme, "Add set"; NumberCell ve SwipeToDelete'i de dışa açar
+    LiveSetList.tsx      antrenmandaki setler: SET | PREVIOUS | KG | REPS | RIR | ✓ (tik, kg+tekrar dolunca belirir), sola kaydırarak silme; LiveSet (bellekteki React anahtarlı set)
+    UndoToast.tsx        "X removed · Undo" kapsülü, 5 sn (eriyen çizgi)
     FinishButton.tsx     "dolan kapsül": tamamlanan setlerle yeşille dolan Finish butonu
     ConfirmDeleteButton.tsx iki dokunuşlu silme butonu (iconWhenArmed: sabit genişlik, çöp ikonu)
   pages/
     WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), ▶ ile antrenman başlatma, basılı tutunca silme menüsü
-    LiveWorkoutPage.tsx  /workouts/live: devam eden antrenman, yüzen üst kapsül (süre + Finish), mola (+ klavye açıkken başlıkta mini sayaç), Wake Lock, eksik set uyarısı, en altta Cancel
+    LiveWorkoutPage.tsx  /workouts/live: devam eden antrenman, yüzen üst kapsül (süre + Finish), mola (+ klavye açıkken başlıkta mini sayaç), set/egzersiz ekleme, basılı tutup sıralama, üst kapsüle sürükleyerek silme + Undo, eksik set uyarısı, en altta Cancel
     WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
     HistoryPage.tsx      yer tutucu
@@ -206,7 +207,8 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Sadece adresi değiştirmek:** `navigate(path, { replace: true, state: KEEP_VIEW })` sayfa geçişi olmadan URL'yi günceller (ör. yeni şablon ilk kaydedilince `/workouts/new` → `/workouts/5`).
 - **Kaydırarak silme:** Motion `drag="x"` + `dragDirectionLock`, arkada kırmızı çöp alanı (`SetList`).
 - **Basılı tutma menüsü:** `useLongPress` + portal: ekran kararır, kartın kopyası yerinden büyüyerek kalkar, altında aksiyon (`WorkoutsPage`).
-- **Basılı tutup sürükleyerek sıralama:** Motion `Reorder` + `dragListener={false}`. `useLongPress` tetiklenince `dragControls.start(event)` ile aynı parmaktan sürükleme başlar. Tutamak yok (kullanıcının seçimi). `Reorder` kenarlarda sayfayı kendisi kaydırır (`WorkoutEditorPage` → `ExerciseItem`).
+- **Basılı tutup sürükleyerek sıralama:** Motion `Reorder` + `dragListener={false}`. `useLongPress` tetiklenince `dragControls.start(event)` ile aynı parmaktan sürükleme başlar. Tutamak yok (kullanıcının seçimi). `Reorder` kenarlarda sayfayı kendisi kaydırır (`WorkoutEditorPage` → `ExerciseItem`, `LiveWorkoutPage` → `LiveExerciseItem`). **Sadece sürüklenen kart** başlığına küçülür, tek seferde (bütün kartları küçültmek parmağı karttan koparıyordu). Sürüklemenin bittiğini `onDragEnd` değil `pointerup` söyler (hiç hareket etmeden bırakılan basılı tutma bir sürükleme olmaz).
+- **Sürükleyerek silme (antrenman):** Sürüklerken üst kapsül çöp kutusuna dönüşür; parmak kapsülün alt kenarının üstündeyse kırmızı + titreşim, bırakınca silinir ve 5 sn **Undo** sunulur. Antrenmanda egzersiz silmenin tek yolu bu (kartta Remove yok).
 
 **Kullanıcının tasarım kararları (geri alma):**
 - **Alt menü yüzüyor:** Kapsül şeklinde (`rounded-full`), yanlardan 20px, alttan 20px + `env(safe-area-inset-bottom)` boşluklu. Açılışta aşağıdan kayarak geliyor. **Klavye açıkken gizleniyor.**
