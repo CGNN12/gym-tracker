@@ -50,21 +50,27 @@ export function WorkoutEditorPage() {
   const isNew = workoutId === 'new'
   const id = Number(workoutId)
 
-  // null = not found; undefined = still loading.
-  const loaded = useLiveQuery(
-    async () => (isNew || !Number.isInteger(id) ? null : ((await db.workouts.get(id)) ?? null)),
-    [isNew, id],
-  )
+  // The template and the exercise library are loaded together, so the editor mounts once,
+  // complete, right at the start of the page transition. (Loading them one after the other
+  // built the page in several waves while it was sliding in, which dropped frames on phones.)
+  // undefined = still loading; workout null = new template or not found.
+  const data = useLiveQuery(async () => {
+    const [workout, exercises] = await Promise.all([
+      isNew || !Number.isInteger(id) ? undefined : db.workouts.get(id),
+      db.exercises.toArray(),
+    ])
+    return { workout: workout ?? null, exercisesById: new Map(exercises.map((e) => [e.id!, e])) }
+  }, [isNew, id])
 
-  // Keep the first loaded version: after Delete the live query turns null, and the page
-  // must keep showing the editor while it animates out (not flash "not found").
-  const [initial, setInitial] = useState<Workout | null | undefined>(undefined)
-  if (initial == null && loaded != null) setInitial(loaded)
+  // Keep the first loaded version: the draft is initialised from it once, and later
+  // database changes (e.g. our own Save) must not reset the editor.
+  const [initial, setInitial] = useState<Workout | undefined>(undefined)
+  if (initial == null && data?.workout) setInitial(data.workout)
 
-  if (isNew) return <WorkoutEditor />
-  if (initial) return <WorkoutEditor workout={initial} />
-  if (loaded === null) return <NotFound />
-  return null // loading: IndexedDB answers within a frame or two
+  if (!data) return null // loading: IndexedDB answers within a frame or two
+  if (isNew) return <WorkoutEditor exercisesById={data.exercisesById} />
+  if (initial) return <WorkoutEditor workout={initial} exercisesById={data.exercisesById} />
+  return <NotFound />
 }
 
 /** Enter/exit for exercise rows; `layout` makes the remaining rows glide into place. */
@@ -74,10 +80,9 @@ const rowVariants: Variants = {
   leave: { opacity: 0, scale: 0.96, transition: { duration: 0.15 } },
 }
 
-function WorkoutEditor({ workout }: { workout?: Workout }) {
+function WorkoutEditor({ workout, exercisesById }: { workout?: Workout; exercisesById: Map<number, Exercise> }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const exercisesById = useLiveQuery(async () => new Map((await db.exercises.toArray()).map((e) => [e.id!, e])))
 
   const [name, setName] = useState(workout?.name ?? '')
   const [rows, setRows] = useState<DraftExercise[]>(() => toDraft(workout?.exercises ?? []))
@@ -162,7 +167,7 @@ function WorkoutEditor({ workout }: { workout?: Workout }) {
       return
     }
     // Drop rows whose exercise no longer exists (defensive; deleting an exercise already cleans templates).
-    const valid = rows.filter((r) => exercisesById?.has(r.exerciseId) ?? true)
+    const valid = rows.filter((r) => exercisesById.has(r.exerciseId))
     const exercises = fromDraft(valid)
     const id = await saveWorkout(saved?.id, trimmed, exercises)
 
@@ -180,8 +185,8 @@ function WorkoutEditor({ workout }: { workout?: Workout }) {
     }
   }
 
-  // Rows whose exercise is missing are skipped; nothing is shown until exercises load.
-  const visibleRows = exercisesById ? rows.filter((r) => exercisesById.has(r.exerciseId)) : []
+  // Rows whose exercise is missing are skipped.
+  const visibleRows = rows.filter((r) => exercisesById.has(r.exerciseId))
 
   return (
     <motion.div variants={stagger(0.06, 0.05)} initial="hidden" animate="show" className="flex min-h-full flex-col gap-5">
@@ -216,27 +221,29 @@ function WorkoutEditor({ workout }: { workout?: Workout }) {
         {/* Hold a card (~0.45 s) to lift it, then drag to reorder. Reorder handles the
             gliding of the other cards and auto-scrolls the page near the screen edges. */}
         <Reorder.Group as="ul" axis="y" values={visibleRows} onReorder={setRows} className="flex flex-col gap-2">
+          {/* initial={false}: the cards are there on the first render (data is loaded
+              before the editor mounts), so they appear without their enter animation while
+              the page slides in. Adding/removing cards later still animates. */}
           <AnimatePresence initial={false} mode="popLayout">
-            {exercisesById &&
-              visibleRows.map((row) => (
-                <ExerciseItem
-                  key={row.exerciseId}
-                  row={row}
-                  exercise={exercisesById.get(row.exerciseId)!}
-                  expanded={expandedId === row.exerciseId}
-                  onToggle={() => setExpandedId((cur) => (cur === row.exerciseId ? null : row.exerciseId))}
-                  // A tall, open card is hard to move: close it before the drag starts.
-                  onDragStart={() => setExpandedId(null)}
-                  onEditRest={() => setRestFor(row.exerciseId)}
-                  onChange={(patch) => updateRow(row.exerciseId, patch)}
-                  onRemove={() => removeRow(row.exerciseId)}
-                />
-              ))}
+            {visibleRows.map((row) => (
+              <ExerciseItem
+                key={row.exerciseId}
+                row={row}
+                exercise={exercisesById.get(row.exerciseId)!}
+                expanded={expandedId === row.exerciseId}
+                onToggle={() => setExpandedId((cur) => (cur === row.exerciseId ? null : row.exerciseId))}
+                // A tall, open card is hard to move: close it before the drag starts.
+                onDragStart={() => setExpandedId(null)}
+                onEditRest={() => setRestFor(row.exerciseId)}
+                onChange={(patch) => updateRow(row.exerciseId, patch)}
+                onRemove={() => removeRow(row.exerciseId)}
+              />
+            ))}
           </AnimatePresence>
         </Reorder.Group>
 
         <AnimatePresence initial={false}>
-          {exercisesById && visibleRows.length === 0 && (
+          {visibleRows.length === 0 && (
             <motion.p
               key="empty"
               initial={{ opacity: 0 }}
@@ -292,7 +299,7 @@ function WorkoutEditor({ workout }: { workout?: Workout }) {
 
       <RestSheet
         row={rows.find((r) => r.exerciseId === restFor)}
-        exercise={restFor != null ? exercisesById?.get(restFor) : undefined}
+        exercise={restFor != null ? exercisesById.get(restFor) : undefined}
         onChange={(restSec) => restFor != null && updateRow(restFor, { restSec })}
         onClose={() => setRestFor(null)}
       />

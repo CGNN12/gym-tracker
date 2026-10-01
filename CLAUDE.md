@@ -210,7 +210,8 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Geçiş sırasında toplu kurulum yok:** Sayfa geçişi sırasında 100'den fazla animasyonlu satır kurma. İlk ~12 satırı çiz, geri kalanını ~350 ms sonra ekle (`FIRST_PAINT_ROWS` / `WARMUP_MS` kalıbı).
 - **Her tuşta layout animasyonu yok:** Aramada layout animasyonu çalıştırma. Sadece filtreye dokunmak gibi tekil değişikliklerde çalıştır. Arama → liste için `useDeferredValue` kullan.
 - **Gereksiz render yok:** Liste satırlarını `memo` ile sar, callback'leri `useCallback` ile sabit tut.
-- **Blur'dan kaçın:** **Yapışkan veya kayan öğelerde ve tam ekran arka planlarda `backdrop-blur` kullanma.** Drawer arka planı "blur" değil, opak.
+- **Sayfa tek seferde kurulsun:** Bir sayfanın ihtiyaç duyduğu veriyi **tek bir `useLiveQuery`**'de birlikte yükle (gerekirse `Promise.all`) ve içeriği veri hazır olunca bir kerede çiz. Art arda gelen sorgular sayfayı kayma animasyonunun ortasında birkaç dalga halinde kurar ve kare düşürür. Ayrıca liste ilk çizimde boş kalırsa `AnimatePresence initial={false}` işe yaramaz, kartlar sonradan "yeni eklenmiş" gibi animasyon oynatır (`WorkoutEditorPage`).
+- **Blur'dan kaçın:** **Yapışkan veya kayan öğelerde ve tam ekran arka planlarda `backdrop-blur` kullanma.** Drawer arka planı "blur" değil, opak. Alt menünün bulanıklığı sadece menü görünür ve hareketsizken açık, kayarken kapalı (`BottomNav`).
 - **Performansı production build'de değerlendir** (`npm run preview`). Geliştirme sunucusu, React'in geliştirme modu ve StrictMode yüzünden çok daha yavaş.
 
 **Mobile özel notlar:**
