@@ -5,6 +5,8 @@ import { useRef, useState, type ReactNode } from 'react'
 import type { TemplateSet } from '../db/types'
 import { MAX_REPS, MAX_SETS, MAX_WEIGHT_KG } from '../db/workouts'
 import { spring } from '../lib/motion'
+import { setLabels, setName, type SetLabel } from '../lib/setNumbers'
+import { SetNumber } from './SetNumber'
 
 /** A set in the editor draft. `key` is only for React/animations and is never saved. */
 export type DraftSet = TemplateSet & { key: number }
@@ -22,6 +24,7 @@ const DELETE_VELOCITY = -600
 
 /**
  * The sets of one exercise in a template: SET | KG | REPS rows, "Add set" below.
+ * Tap a set's number to make it a warm-up ("W") or back.
  * Swipe a row to the left to delete it (a red "trash" area is revealed behind it);
  * the last remaining set can't be deleted.
  */
@@ -35,6 +38,8 @@ export function SetList({ sets, onChange, makeSet }: SetListProps) {
   function remove(key: number) {
     onChange(sets.filter((s) => s.key !== key))
   }
+
+  const labels = setLabels(sets)
 
   function add() {
     // A new set copies the previous one, so usually nothing needs typing.
@@ -61,7 +66,7 @@ export function SetList({ sets, onChange, makeSet }: SetListProps) {
               className="overflow-hidden"
             >
               <SetRow
-                index={i}
+                label={labels[i]}
                 set={set}
                 canDelete={canDelete}
                 onChange={(patch) => update(set.key, patch)}
@@ -81,13 +86,13 @@ export function SetList({ sets, onChange, makeSet }: SetListProps) {
 }
 
 function SetRow({
-  index,
+  label,
   set,
   canDelete,
   onChange,
   onDelete,
 }: {
-  index: number
+  label: SetLabel
   set: TemplateSet
   canDelete: boolean
   onChange: (patch: Partial<TemplateSet>) => void
@@ -99,16 +104,16 @@ function SetRow({
       onDelete={onDelete}
       className="grid grid-cols-[2.5rem_1fr_1fr] items-center gap-2 rounded-2xl bg-surface px-1"
     >
-      <span className="text-center font-semibold tabular-nums">{index + 1}</span>
+      <SetNumber label={label} onToggle={() => onChange({ warmup: !set.warmup })} />
       <NumberCell
-        label={`Set ${index + 1} weight in kg`}
+        label={`${setName(label)} weight in kg`}
         value={set.weightKg}
         onChange={(weightKg) => onChange({ weightKg })}
         decimals
         max={MAX_WEIGHT_KG}
       />
       <NumberCell
-        label={`Set ${index + 1} reps`}
+        label={`${setName(label)} reps`}
         value={set.reps}
         onChange={(reps) => onChange({ reps })}
         max={MAX_REPS}

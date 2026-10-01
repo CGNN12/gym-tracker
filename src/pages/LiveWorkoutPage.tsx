@@ -53,7 +53,14 @@ const toLive = (exercises: SessionExercise[]): LiveExercise[] =>
 const fromLive = (exercises: LiveExercise[]): SessionExercise[] =>
   exercises.map((e) => ({
     ...e,
-    sets: e.sets.map((s) => ({ target: s.target, weightKg: s.weightKg, reps: s.reps, rir: s.rir, completedAt: s.completedAt })),
+    sets: e.sets.map((s) => ({
+      target: s.target,
+      weightKg: s.weightKg,
+      reps: s.reps,
+      rir: s.rir,
+      completedAt: s.completedAt,
+      ...(s.warmup ? { warmup: true } : {}),
+    })),
   }))
 
 /**
@@ -230,13 +237,14 @@ function LiveWorkout({ data }: { data: LiveData }) {
   }, [removed])
 
   // A new set copies the previous set's targets (placeholders); its values start empty.
+  // It's always a working set, even when the previous one is a warm-up.
   const onAddSet = useCallback(
     (exerciseId: number) =>
-      updateExercise(exerciseId, (e) =>
-        e.sets.length >= MAX_SETS
-          ? e
-          : { ...e, sets: [...e.sets, blankSet(e.sets.at(-1)?.target ?? { weightKg: null, reps: null })] },
-      ),
+      updateExercise(exerciseId, (e) => {
+        if (e.sets.length >= MAX_SETS) return e
+        const last = e.sets.at(-1)?.target
+        return { ...e, sets: [...e.sets, blankSet({ weightKg: last?.weightKg ?? null, reps: last?.reps ?? null })] }
+      }),
     [updateExercise],
   )
 

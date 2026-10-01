@@ -92,7 +92,8 @@ src/
   lib/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
     format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatMinutes(ms) → "48 min", formatNumber → "2,040"
-    sessionStats.ts      setVolume, bestSet (en ağır, eşitse çok tekrarlı), sessionTotals (süre/set/hacim)
+    sessionStats.ts      workingSets, setVolume, bestSet (en ağır, eşitse çok tekrarlı), sessionTotals (süre/set/hacim) — ısınma setleri sayılmaz
+    setNumbers.ts        setLabels (W, 1, 2…), matchPrevious (ısınma↔ısınma, normal↔normal), setName
     useNow.ts            her saniye güncellenen Date.now() (canlı sayaçlar için)
     useWakeLock.ts       enabled iken ekranı açık tutar (Screen Wake Lock; sadece HTTPS/localhost'ta çalışır)
     useKeyboardOpen.ts   bir yazı alanı odaktayken true (≈ ekran klavyesi açık)
@@ -117,6 +118,7 @@ src/
     FinishButton.tsx     "dolan kapsül": tamamlanan setlerle yeşille dolan Finish butonu
     CardMenu.tsx         basılı tutma menüsü: ekran kararır, kartın kopyası kalkar, iki dokunuşlu Delete (Workouts ve History)
     WorkoutStats.tsx     StatTiles (süre/set/hacim, isteğe bağlı sayma animasyonu) + ExerciseSummaryRow (dokununca bütün setler); özet ve geçmiş detayı ortak
+    SetNumber.tsx        SET sütunu: dokununca ısınma (turuncu-sarı "W") ↔ normal set, numaralar kayarak güncellenir
     ConfirmDeleteButton.tsx iki dokunuşlu silme butonu (iconWhenArmed: sabit genişlik, çöp ikonu)
   pages/
     WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), ▶ ile antrenman başlatma, basılı tutunca silme menüsü
@@ -139,9 +141,9 @@ wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = 
 
 ```
 Exercise  { id, name, muscleGroup, equipment, defaultRestSec, isCustom }
-Workout   { id, name, exercises: [{ exerciseId, sets: [{ weightKg, reps }], restSec }], createdAt, updatedAt }   // şablon, ör. "Push"
-Session   { id, workoutId | null, workoutName, exercises: [{ exerciseId, sets: [{ target, weightKg, reps, rir, completedAt }], restSec }], rest?: { exerciseId, endsAt, durationSec } | null, startedAt, finishedAt | null }   // yapılmış bir antrenman
-SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, rir, completedAt }
+Workout   { id, name, exercises: [{ exerciseId, sets: [{ weightKg, reps, warmup? }], restSec }], createdAt, updatedAt }   // şablon, ör. "Push"
+Session   { id, workoutId | null, workoutName, exercises: [{ exerciseId, sets: [{ target, weightKg, reps, rir, completedAt, warmup? }], restSec }], rest?: { exerciseId, endsAt, durationSec } | null, startedAt, finishedAt | null }   // yapılmış bir antrenman
+SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, rir, completedAt, warmup? }
 ```
 
 - **Şablonlar ile yapılmış antrenmanlar ayrıdır.** Bir `Workout`'u düzenlemek ya da silmek geçmişi asla değiştirmemeli.
@@ -149,6 +151,7 @@ SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, rir, completedA
 - `Session.exercises`: antrenman sürerken canlı durum (her değişiklikte kaydedilir, uygulama kapanınca kaybolmaz); Finish'ten sonra sadece tamamlanan setler. Bu alan indekslenmediği için şema versiyonu gerekmedi.
 - `Session.rest`: çalışan mola geri sayımı. Kalan süre her zaman `endsAt - Date.now()`; ±30 `endsAt` ve `durationSec`'i birlikte kaydırır. Uygulama kapalıyken biten mola açılışta sessizce düşürülür.
 - `SetLog`'lar sadece **Finish anında** yazılır (`setIndex` egzersiz başına 0, 1, 2…). Cancel iz bırakmaz; "Previous" sadece bitmiş antrenmanlardan okunur.
+- **Isınma setleri:** `warmup` sadece `true` iken saklanır (yoksa normal set; eski kayıtlar da böyle). Set numaraları sadece normal setleri sayar (`W 1 2`). Previous ısınmayı ısınmayla, normal seti normal setle eşler. Özet/geçmiş istatistikleri (set, hacim, en iyi set) ısınmayı saymaz; Finish dolgusu ve eksik set uyarısı sayar. Isınmadan sonra da mola başlar. "Add set" her zaman normal set ekler.
 - `WorkoutExercise.restSec` şablondaki her egzersiz satırına özeldir. `Exercise.defaultRestSec` sadece başlangıç değeridir.
 - `WorkoutExercise.sets` her set için hedef değerleri tutar (`TemplateSet`). `null` = hedef yok (boş bırakılmış). Set sayısı = dizinin uzunluğu.
 - Bir egzersiz kütüphaneden silinince `deleteExercise` onu bütün şablonlardan da aynı transaction'da çıkarır.
@@ -325,6 +328,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - #12–#15 antrenman kartı çerçevesi, uygulama ikonu, ana ekran adı, düzenleyiciye girişteki kasma
 - #16–#20 **canlı antrenman** (başlatma, set tikleme, Previous/RIR, Finish/Cancel, mola + titreşim + Wake Lock, "devam ediyor" kartı, antrenmanda set/egzersiz ekleme, sıralama, sürükleyerek silme + Undo, Finish sonrası özet)
 - Geçmiş: aylara göre gruplu liste, antrenman detayı, basılı tutarak silme
+- Isınma setleri: set numarasına dokununca W (şablonda ve antrenmanda)
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 

@@ -3,7 +3,8 @@ import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion, use
 import { useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from 'react'
 import type { Exercise, Session, SessionSet } from '../db/types'
 import { formatMinutes, formatNumber } from '../lib/format'
-import { bestSet, sessionTotals, setVolume } from '../lib/sessionStats'
+import { bestSet, sessionTotals, setVolume, workingSets } from '../lib/sessionStats'
+import { setLabels } from '../lib/setNumbers'
 import { spring } from '../lib/motion'
 
 /** Duration · Sets · Volume tiles. `countUp`: the numbers count up from 0 (the summary right after Finish). */
@@ -67,13 +68,16 @@ function CountUp({ value }: { value: number }) {
 }
 
 /**
- * One exercise of a finished workout: name, "3 sets · 1,920 kg" and the best set. Tap to
- * open every set (kg × reps, RIR); the best one is marked.
+ * One exercise of a finished workout: name, "3 sets · 1,920 kg" and the best set (working
+ * sets only). Tap to open every set (kg × reps, RIR), warm-ups as an amber "W"; the best
+ * one is marked.
  */
 export function ExerciseSummaryRow({ exercise, sets }: { exercise: Exercise | undefined; sets: SessionSet[] }) {
   const [open, setOpen] = useState(false)
   const best = bestSet(sets)
-  const volume = sets.reduce((sum, s) => sum + setVolume(s), 0)
+  const working = workingSets(sets)
+  const volume = working.reduce((sum, s) => sum + setVolume(s), 0)
+  const labels = setLabels(sets)
 
   return (
     <li className="rounded-3xl bg-surface">
@@ -86,7 +90,7 @@ export function ExerciseSummaryRow({ exercise, sets }: { exercise: Exercise | un
         <div className="min-w-0 flex-1">
           <div className="truncate font-medium">{exercise?.name ?? 'Deleted exercise'}</div>
           <div className="mt-0.5 text-sm text-muted">
-            {sets.length} {sets.length === 1 ? 'set' : 'sets'} · {formatNumber(volume)} kg
+            {working.length} {working.length === 1 ? 'set' : 'sets'} · {formatNumber(volume)} kg
           </div>
         </div>
         {best && (
@@ -118,10 +122,12 @@ export function ExerciseSummaryRow({ exercise, sets }: { exercise: Exercise | un
                   key={i}
                   className="grid grid-cols-[1.5rem_1fr_auto] items-center gap-2 rounded-2xl bg-surface-secondary px-3 py-2 text-sm tabular-nums"
                 >
-                  <span className="font-semibold text-muted">{i + 1}</span>
+                  <span className={`font-semibold ${s.warmup ? 'text-warning-soft-foreground' : 'text-muted'}`}>
+                    {labels[i]}
+                  </span>
                   <span className="font-semibold">
                     {formatNumber(s.weightKg ?? 0)} kg × {s.reps}
-                    {s === best && sets.length > 1 && (
+                    {s === best && working.length > 1 && (
                       <span className="ml-2 text-xs font-semibold text-accent-soft-foreground">Best</span>
                     )}
                   </span>

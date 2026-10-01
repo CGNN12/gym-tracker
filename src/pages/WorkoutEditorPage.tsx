@@ -27,14 +27,17 @@ const makeSet = (from: TemplateSet = blankSet()): DraftSet => ({
   key: nextSetKey++,
 })
 
+// makeSet copies only the targets (so "Add set" always adds a working set); loading also
+// keeps whether a set is a warm-up.
 const toDraft = (exercises: WorkoutExercise[]): DraftExercise[] =>
-  exercises.map((e) => ({ ...e, sets: e.sets.map((s) => makeSet(s)) }))
+  exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...makeSet(s), ...(s.warmup ? { warmup: true } : {}) })) }))
 
 /** Back to the stored shape (drops the React keys). Also used to detect unsaved changes. */
 const fromDraft = (rows: DraftExercise[]): WorkoutExercise[] =>
   rows.map((r) => ({
     exerciseId: r.exerciseId,
-    sets: r.sets.map(({ weightKg, reps }) => ({ weightKg, reps })),
+    // `warmup` is only stored when true, so a set switched back to working compares equal.
+    sets: r.sets.map(({ weightKg, reps, warmup }) => ({ weightKg, reps, ...(warmup ? { warmup: true } : {}) })),
     restSec: r.restSec,
   }))
 
@@ -383,7 +386,8 @@ function ExerciseSlot({
   onRemove,
   headerProps,
 }: ExerciseSlotProps & { headerProps?: HTMLAttributes<HTMLDivElement> }) {
-  const count = row.sets.length
+  const count = row.sets.filter((s) => !s.warmup).length
+  const warmups = row.sets.length - count
 
   return (
     <div className="rounded-3xl bg-surface">
@@ -399,6 +403,7 @@ function ExerciseSlot({
           <div className="mt-0.5 text-sm text-muted">{exercise.equipment}</div>
           <div className="text-sm text-muted">
             {count} {count === 1 ? 'set' : 'sets'}
+            {warmups > 0 && ` · ${warmups} warm-up`}
           </div>
         </button>
 

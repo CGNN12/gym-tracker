@@ -1,11 +1,17 @@
 import type { Session, SessionSet } from '../db/types'
 
+/**
+ * Workout stats (set counts, volume, best set) only count working sets: warm-ups are
+ * listed, but they'd inflate the numbers.
+ */
+export const workingSets = (sets: SessionSet[]) => sets.filter((s) => !s.warmup)
+
 /** Weight × reps of one set (0 for a set without both). */
 export const setVolume = (s: SessionSet) => (s.weightKg ?? 0) * (s.reps ?? 0)
 
-/** The heaviest set; on equal weight, the one with more reps. */
+/** The heaviest working set; on equal weight, the one with more reps. */
 export function bestSet(sets: SessionSet[]): SessionSet | undefined {
-  return sets.reduce<SessionSet | undefined>((best, s) => {
+  return workingSets(sets).reduce<SessionSet | undefined>((best, s) => {
     if (!best) return s
     const w = s.weightKg ?? 0
     const bw = best.weightKg ?? 0
@@ -14,11 +20,11 @@ export function bestSet(sets: SessionSet[]): SessionSet | undefined {
 }
 
 /**
- * Totals of a finished workout. A finished session only keeps its completed sets (see
- * finishSession), so these are what was actually done.
+ * Totals of a finished workout (working sets only). A finished session only keeps its
+ * completed sets (see finishSession), so these are what was actually done.
  */
 export function sessionTotals(session: Session) {
-  const sets = session.exercises.flatMap((e) => e.sets)
+  const sets = workingSets(session.exercises.flatMap((e) => e.sets))
   return {
     durationMs: (session.finishedAt ?? session.startedAt) - session.startedAt,
     sets: sets.length,
