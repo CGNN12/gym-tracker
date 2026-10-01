@@ -1,34 +1,20 @@
-import { Check, Clock, LayoutList, ListCheck, WeightHanging } from '@gravity-ui/icons'
+import { Check, LayoutList } from '@gravity-ui/icons'
 import { Button } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
-import { useEffect, type ComponentType, type SVGProps } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
 import { useNavigate, useParams } from 'react-router'
 import { EmptyState } from '../components/EmptyState'
+import { ExerciseSummaryRow, StatTiles } from '../components/WorkoutStats'
 import { db } from '../db/db'
-import type { Exercise, SessionSet } from '../db/types'
-import { formatMinutes, formatNumber } from '../lib/format'
 import { fadeUp, spring, stagger } from '../lib/motion'
-
-/** Weight × reps of one set (0 for a set without both). */
-const setVolume = (s: SessionSet) => (s.weightKg ?? 0) * (s.reps ?? 0)
-
-/** The heaviest set; on equal weight, the one with more reps. */
-function bestSet(sets: SessionSet[]): SessionSet | undefined {
-  return sets.reduce<SessionSet | undefined>((best, s) => {
-    if (!best) return s
-    const w = s.weightKg ?? 0
-    const bw = best.weightKg ?? 0
-    return w > bw || (w === bw && (s.reps ?? 0) > (best.reps ?? 0)) ? s : best
-  }, undefined)
-}
 
 /**
  * /workouts/summary/:sessionId — shown right after Finish (it replaces the workout screen
  * in the history, so Back goes to where the workout was opened from).
  *
  * A finished session only keeps its completed sets (see finishSession), so everything here
- * is what was actually done: duration, sets, total volume and each exercise's best set.
+ * is what was actually done: duration, sets, total volume and each exercise's best set
+ * (tap an exercise for all its sets).
  */
 export function WorkoutSummaryPage() {
   const { sessionId } = useParams()
@@ -48,8 +34,6 @@ export function WorkoutSummaryPage() {
   if (!session || session.finishedAt == null) return <NotFound />
 
   const exercises = session.exercises
-  const sets = exercises.flatMap((e) => e.sets)
-  const volume = sets.reduce((sum, s) => sum + setVolume(s), 0)
   const date = new Date(session.startedAt).toLocaleDateString('en-US', {
     weekday: 'long',
     month: 'short',
@@ -60,17 +44,15 @@ export function WorkoutSummaryPage() {
     <motion.div variants={stagger(0.07, 0.35)} initial="hidden" animate="show" className="flex min-h-full flex-col gap-6">
       <Celebration name={session.workoutName} date={date} />
 
-      <motion.div variants={fadeUp} className="grid grid-cols-3 gap-2">
-        <StatTile Icon={Clock} label="Duration" text={formatMinutes(session.finishedAt - session.startedAt)} />
-        <StatTile Icon={ListCheck} label="Sets" value={sets.length} />
-        <StatTile Icon={WeightHanging} label="Volume" value={volume} unit="kg" />
+      <motion.div variants={fadeUp}>
+        <StatTiles session={session} countUp />
       </motion.div>
 
       <motion.section variants={fadeUp} className="flex flex-col gap-3">
         <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">Exercises · {exercises.length}</h2>
         <ul className="flex flex-col gap-2">
           {exercises.map((e) => (
-            <ExerciseRow key={e.exerciseId} exercise={exercisesById.get(e.exerciseId)} sets={e.sets} />
+            <ExerciseSummaryRow key={e.exerciseId} exercise={exercisesById.get(e.exerciseId)} sets={e.sets} />
           ))}
         </ul>
       </motion.section>
@@ -124,74 +106,6 @@ function Celebration({ name, date }: { name: string; date: string }) {
         </p>
       </motion.div>
     </header>
-  )
-}
-
-/** A number that counts up from 0 when the page opens (straight to the value with reduced motion). */
-function CountUp({ value }: { value: number }) {
-  const reduceMotion = useReducedMotion()
-  const count = useMotionValue(reduceMotion ? value : 0)
-  const text = useTransform(count, (v) => formatNumber(Math.round(v * 10) / 10))
-
-  useEffect(() => {
-    if (reduceMotion) {
-      count.set(value)
-      return
-    }
-    const controls = animate(count, value, { duration: 1, ease: 'easeOut', delay: 0.5 })
-    return () => controls.stop()
-  }, [count, value, reduceMotion])
-
-  return <motion.span>{text}</motion.span>
-}
-
-function StatTile({
-  Icon,
-  label,
-  value,
-  text,
-  unit,
-}: {
-  Icon: ComponentType<SVGProps<SVGSVGElement>>
-  label: string
-  /** A number that counts up… */
-  value?: number
-  /** …or ready-made text. */
-  text?: string
-  unit?: string
-}) {
-  return (
-    <div className="flex flex-col gap-1 rounded-3xl bg-surface p-4">
-      <Icon aria-hidden className="size-4 text-muted" />
-      <div className="mt-1 text-xl leading-tight font-bold tabular-nums">
-        {value != null ? <CountUp value={value} /> : text}
-        {unit && <span className="ml-1 text-sm font-semibold text-muted">{unit}</span>}
-      </div>
-      <div className="text-xs text-muted">{label}</div>
-    </div>
-  )
-}
-
-function ExerciseRow({ exercise, sets }: { exercise: Exercise | undefined; sets: SessionSet[] }) {
-  const best = bestSet(sets)
-  const volume = sets.reduce((sum, s) => sum + setVolume(s), 0)
-  return (
-    <li className="flex items-center gap-3 rounded-3xl bg-surface p-4">
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-medium">{exercise?.name ?? 'Deleted exercise'}</div>
-        <div className="mt-0.5 text-sm text-muted">
-          {sets.length} {sets.length === 1 ? 'set' : 'sets'} · {formatNumber(volume)} kg
-        </div>
-      </div>
-      {best && (
-        <div className="shrink-0 text-right">
-          <div className="text-xs text-muted">Best set</div>
-          <div className="font-semibold tabular-nums">
-            {formatNumber(best.weightKg ?? 0)} kg × {best.reps}
-          </div>
-        </div>
-      )}
-    </li>
   )
 }
 

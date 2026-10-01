@@ -3,16 +3,15 @@ import { AlertDialog, Button, Chip } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
 import { useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
-import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
+import { CardMenu } from '../components/CardMenu'
 import { EmptyState } from '../components/EmptyState'
 import { Page } from '../components/Page'
 import { db } from '../db/db'
 import { startSession } from '../db/sessions'
 import type { Exercise, Workout } from '../db/types'
 import { deleteWorkout } from '../db/workouts'
-import { fadeUp, pressScale, spring, stagger } from '../lib/motion'
+import { fadeUp, pressScale, stagger } from '../lib/motion'
 import { useLongPress } from '../lib/useLongPress'
 
 /** Card enter (staggered, from the list's own `stagger`) and exit (after a delete). */
@@ -87,14 +86,22 @@ export function WorkoutsPage() {
         {menu && exercisesById && (
           <CardMenu
             key={menu.workout.id}
-            menu={menu}
-            exercisesById={exercisesById}
+            rect={menu.rect}
+            label={`${menu.workout.name} options`}
             onClose={() => setMenu(null)}
             onDelete={async () => {
               await deleteWorkout(menu.workout.id!)
               setMenu(null)
             }}
-          />
+          >
+            <WorkoutCardContent workout={menu.workout} exercisesById={exercisesById} />
+            {/* The ▶ is only drawn here (the copy is not interactive), so the card looks the same. */}
+            {menu.workout.exercises.length > 0 && (
+              <div aria-hidden className="absolute inset-y-0 right-4 flex items-center">
+                <span className={startButtonClass}>{playIcon}</span>
+              </div>
+            )}
+          </CardMenu>
         )}
       </AnimatePresence>
 
@@ -205,76 +212,6 @@ function WorkoutCardContent({ workout, exercisesById }: { workout: Workout; exer
         )}
       </div>
     </div>
-  )
-}
-
-/** Space (px) between the lifted card and the Delete button, and the button's height. */
-const MENU_GAP = 12
-const MENU_ACTION_HEIGHT = 48
-/** Minimum distance (px) kept from the top/bottom screen edges. */
-const MENU_EDGE = 24
-
-/**
- * Long-press menu: the screen dims, a copy of the card lifts from exactly where the card
- * was, and a two-tap Delete slides in below it. Tapping outside closes it. Rendered into
- * <body> (portal) so it sits above everything, including the tab bar.
- */
-function CardMenu({
-  menu,
-  exercisesById,
-  onClose,
-  onDelete,
-}: {
-  menu: MenuState
-  exercisesById: Map<number, Exercise>
-  onClose: () => void
-  onDelete: () => void
-}) {
-  const { rect, workout } = menu
-  // If the card is near the bottom, move it up just enough for the Delete button to fit.
-  const maxTop = window.innerHeight - rect.height - MENU_GAP - MENU_ACTION_HEIGHT - MENU_EDGE
-  const lift = Math.max(MENU_EDGE, Math.min(rect.top, maxTop)) - rect.top
-
-  return createPortal(
-    <div role="dialog" aria-modal aria-label={`${workout.name} options`} className="fixed inset-0 z-50">
-      <motion.button
-        type="button"
-        aria-label="Close"
-        onClick={onClose}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.2 }}
-        // Opaque (not blurred) backdrop: blurring the whole screen is expensive on phones.
-        className="absolute inset-0 bg-backdrop"
-      />
-      <motion.div
-        style={{ top: rect.top, left: rect.left, width: rect.width }}
-        initial={{ y: 0, scale: 1 }}
-        animate={{ y: lift, scale: 1.03, transition: spring.smooth }}
-        exit={{ y: 0, scale: 1, opacity: 0, transition: { ...spring.smooth, opacity: { duration: 0.15, delay: 0.1 } } }}
-        className="absolute"
-      >
-        <div className="relative rounded-3xl border border-white/10 bg-surface-secondary shadow-[0_16px_48px_rgba(0,0,0,0.8)]">
-          <WorkoutCardContent workout={workout} exercisesById={exercisesById} />
-          {/* The ▶ is only drawn here (the copy is not interactive), so the card looks the same. */}
-          {workout.exercises.length > 0 && (
-            <div aria-hidden className="absolute inset-y-0 right-4 flex items-center">
-              <span className={startButtonClass}>{playIcon}</span>
-            </div>
-          )}
-        </div>
-        <motion.div
-          initial={{ opacity: 0, y: -12, scale: 0.95 }}
-          animate={{ opacity: 1, y: 0, scale: 1, transition: { ...spring.snappy, delay: 0.06 } }}
-          exit={{ opacity: 0, y: -12, scale: 0.95, transition: { duration: 0.12 } }}
-          style={{ marginTop: MENU_GAP }}
-        >
-          <ConfirmDeleteButton onConfirm={onDelete} size="lg" className="w-full" />
-        </motion.div>
-      </motion.div>
-    </div>,
-    document.body,
   )
 }
 

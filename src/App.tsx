@@ -1,6 +1,7 @@
 import { Navigate, Route } from 'react-router'
 import { AppLayout } from './components/AppLayout'
 import { ExercisesPage } from './pages/ExercisesPage'
+import { HistoryDetailPage } from './pages/HistoryDetailPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { LiveWorkoutPage } from './pages/LiveWorkoutPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -25,6 +26,7 @@ export const appRoutes = (
     <Route path="workouts/:workoutId" element={<WorkoutEditorPage />} />
     <Route path="exercises" element={<ExercisesPage />} />
     <Route path="history" element={<HistoryPage />} />
+    <Route path="history/:sessionId" element={<HistoryDetailPage />} />
     <Route path="settings" element={<SettingsPage />} />
     {/* Unknown URL → back to the home tab instead of a blank screen. */}
     <Route path="*" element={<Navigate to="/workouts" replace />} />

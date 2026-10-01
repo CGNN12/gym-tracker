@@ -1,0 +1,70 @@
+import { motion } from 'motion/react'
+import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { spring } from '../lib/motion'
+import { ConfirmDeleteButton } from './ConfirmDeleteButton'
+
+/** Space (px) between the lifted card and the Delete button, and the button's height. */
+const MENU_GAP = 12
+const MENU_ACTION_HEIGHT = 48
+/** Minimum distance (px) kept from the top/bottom screen edges. */
+const MENU_EDGE = 24
+
+interface CardMenuProps {
+  /** Where the long-pressed card was on screen. */
+  rect: DOMRect
+  /** For screen readers, e.g. "Push options". */
+  label: string
+  onClose: () => void
+  onDelete: () => void
+  /** The card's content, drawn again inside the lifted copy. */
+  children: ReactNode
+}
+
+/**
+ * Long-press menu: the screen dims, a copy of the card lifts from exactly where the card
+ * was, and a two-tap Delete slides in below it. Tapping outside closes it. Rendered into
+ * <body> (portal) so it sits above everything, including the tab bar. Wrap it in
+ * <AnimatePresence> so it can animate out. Used by the Workouts and History lists.
+ */
+export function CardMenu({ rect, label, onClose, onDelete, children }: CardMenuProps) {
+  // If the card is near the bottom, move it up just enough for the Delete button to fit.
+  const maxTop = window.innerHeight - rect.height - MENU_GAP - MENU_ACTION_HEIGHT - MENU_EDGE
+  const lift = Math.max(MENU_EDGE, Math.min(rect.top, maxTop)) - rect.top
+
+  return createPortal(
+    <div role="dialog" aria-modal aria-label={label} className="fixed inset-0 z-50">
+      <motion.button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
+        // Opaque (not blurred) backdrop: blurring the whole screen is expensive on phones.
+        className="absolute inset-0 bg-backdrop"
+      />
+      <motion.div
+        style={{ top: rect.top, left: rect.left, width: rect.width }}
+        initial={{ y: 0, scale: 1 }}
+        animate={{ y: lift, scale: 1.03, transition: spring.smooth }}
+        exit={{ y: 0, scale: 1, opacity: 0, transition: { ...spring.smooth, opacity: { duration: 0.15, delay: 0.1 } } }}
+        className="absolute"
+      >
+        <div className="relative rounded-3xl border border-white/10 bg-surface-secondary shadow-[0_16px_48px_rgba(0,0,0,0.8)]">
+          {children}
+        </div>
+        <motion.div
+          initial={{ opacity: 0, y: -12, scale: 0.95 }}
+          animate={{ opacity: 1, y: 0, scale: 1, transition: { ...spring.snappy, delay: 0.06 } }}
+          exit={{ opacity: 0, y: -12, scale: 0.95, transition: { duration: 0.12 } }}
+          style={{ marginTop: MENU_GAP }}
+        >
+          <ConfirmDeleteButton onConfirm={onDelete} size="lg" className="w-full" />
+        </motion.div>
+      </motion.div>
+    </div>,
+    document.body,
+  )
+}

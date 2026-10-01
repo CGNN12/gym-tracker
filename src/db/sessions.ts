@@ -107,3 +107,14 @@ export async function getPreviousSets(exerciseIds: number[]): Promise<Map<number
   )
   return new Map(entries.filter((e) => e != null))
 }
+
+/**
+ * Deletes a finished workout from the history, with its logged sets, in one transaction.
+ * "Previous" then falls back to the workout before it.
+ */
+export async function deleteSession(id: number): Promise<void> {
+  await db.transaction('rw', db.sessions, db.setLogs, async () => {
+    await db.setLogs.where('sessionId').equals(id).delete()
+    await db.sessions.delete(id)
+  })
+}

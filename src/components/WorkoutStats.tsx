@@ -1,0 +1,137 @@
+import { ChevronDown, Clock, ListCheck, WeightHanging } from '@gravity-ui/icons'
+import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
+import { useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from 'react'
+import type { Exercise, Session, SessionSet } from '../db/types'
+import { formatMinutes, formatNumber } from '../lib/format'
+import { bestSet, sessionTotals, setVolume } from '../lib/sessionStats'
+import { spring } from '../lib/motion'
+
+/** Duration · Sets · Volume tiles. `countUp`: the numbers count up from 0 (the summary right after Finish). */
+export function StatTiles({ session, countUp = false }: { session: Session; countUp?: boolean }) {
+  const { durationMs, sets, volume } = sessionTotals(session)
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      <StatTile Icon={Clock} label="Duration">
+        {formatMinutes(durationMs)}
+      </StatTile>
+      <StatTile Icon={ListCheck} label="Sets">
+        {countUp ? <CountUp value={sets} /> : formatNumber(sets)}
+      </StatTile>
+      <StatTile Icon={WeightHanging} label="Volume" unit="kg">
+        {countUp ? <CountUp value={volume} /> : formatNumber(volume)}
+      </StatTile>
+    </div>
+  )
+}
+
+function StatTile({
+  Icon,
+  label,
+  unit,
+  children,
+}: {
+  Icon: ComponentType<SVGProps<SVGSVGElement>>
+  label: string
+  unit?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-1 rounded-3xl bg-surface p-4">
+      <Icon aria-hidden className="size-4 text-muted" />
+      <div className="mt-1 text-xl leading-tight font-bold tabular-nums">
+        {children}
+        {unit && <span className="ml-1 text-sm font-semibold text-muted">{unit}</span>}
+      </div>
+      <div className="text-xs text-muted">{label}</div>
+    </div>
+  )
+}
+
+/** A number that counts up from 0 when it appears (straight to the value with reduced motion). */
+function CountUp({ value }: { value: number }) {
+  const reduceMotion = useReducedMotion()
+  const count = useMotionValue(reduceMotion ? value : 0)
+  const text = useTransform(count, (v) => formatNumber(Math.round(v * 10) / 10))
+
+  useEffect(() => {
+    // The imperative animate() doesn't follow MotionConfig, so reduced motion is handled here.
+    if (reduceMotion) {
+      count.set(value)
+      return
+    }
+    const controls = animate(count, value, { duration: 1, ease: 'easeOut', delay: 0.5 })
+    return () => controls.stop()
+  }, [count, value, reduceMotion])
+
+  return <motion.span>{text}</motion.span>
+}
+
+/**
+ * One exercise of a finished workout: name, "3 sets · 1,920 kg" and the best set. Tap to
+ * open every set (kg × reps, RIR); the best one is marked.
+ */
+export function ExerciseSummaryRow({ exercise, sets }: { exercise: Exercise | undefined; sets: SessionSet[] }) {
+  const [open, setOpen] = useState(false)
+  const best = bestSet(sets)
+  const volume = sets.reduce((sum, s) => sum + setVolume(s), 0)
+
+  return (
+    <li className="rounded-3xl bg-surface">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-3 rounded-3xl p-4 text-left transition-transform duration-150 active:scale-[0.98]"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-medium">{exercise?.name ?? 'Deleted exercise'}</div>
+          <div className="mt-0.5 text-sm text-muted">
+            {sets.length} {sets.length === 1 ? 'set' : 'sets'} · {formatNumber(volume)} kg
+          </div>
+        </div>
+        {best && (
+          <div className="shrink-0 text-right">
+            <div className="text-xs text-muted">Best set</div>
+            <div className="font-semibold tabular-nums">
+              {formatNumber(best.weightKg ?? 0)} kg × {best.reps}
+            </div>
+          </div>
+        )}
+        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={spring.snappy} className="flex shrink-0 text-muted">
+          <ChevronDown aria-hidden className="size-4" />
+        </motion.span>
+      </button>
+
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="sets"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1, transition: spring.smooth }}
+            exit={{ height: 0, opacity: 0, transition: { ...spring.smooth, opacity: { duration: 0.1 } } }}
+            // Clip while the height animates.
+            className="overflow-hidden"
+          >
+            <ol className="flex flex-col gap-1 px-4 pb-4">
+              {sets.map((s, i) => (
+                <li
+                  key={i}
+                  className="grid grid-cols-[1.5rem_1fr_auto] items-center gap-2 rounded-2xl bg-surface-secondary px-3 py-2 text-sm tabular-nums"
+                >
+                  <span className="font-semibold text-muted">{i + 1}</span>
+                  <span className="font-semibold">
+                    {formatNumber(s.weightKg ?? 0)} kg × {s.reps}
+                    {s === best && sets.length > 1 && (
+                      <span className="ml-2 text-xs font-semibold text-accent-soft-foreground">Best</span>
+                    )}
+                  </span>
+                  <span className="text-muted">{s.rir != null ? `RIR ${s.rir}` : ''}</span>
+                </li>
+              ))}
+            </ol>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </li>
+  )
+}
