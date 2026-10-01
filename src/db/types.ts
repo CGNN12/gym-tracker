@@ -44,6 +44,8 @@ export interface Exercise {
 export interface TemplateSet {
   weightKg: number | null
   reps: number | null
+  /** true = a warm-up set (shown as "W", not counted in set numbers or workout stats). Missing = a working set. */
+  warmup?: boolean
 }
 
 /** One exercise slot inside a workout template. `sets.length` is the number of sets. */
@@ -71,6 +73,8 @@ export interface SessionSet {
   /** Reps in reserve: how many more reps were left in the tank (optional). */
   rir: number | null
   completedAt: number | null
+  /** true = a warm-up set (see TemplateSet.warmup). Copied from the template, changeable during the workout. */
+  warmup?: boolean
 }
 
 /** One exercise inside a session. A copy of the template row, so editing the template never changes it. */
@@ -117,4 +121,6 @@ export interface SetLog {
   reps: number
   rir: number | null
   completedAt: number
+  /** true = a warm-up set. Missing on sets logged before warm-ups existed (= working sets). */
+  warmup?: boolean
 }

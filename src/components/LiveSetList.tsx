@@ -6,6 +6,8 @@ import type { SessionSet, SetLog } from '../db/types'
 import { MAX_REPS, MAX_WEIGHT_KG } from '../db/workouts'
 import { formatSet } from '../lib/format'
 import { pressScale, spring } from '../lib/motion'
+import { matchPrevious, setLabels, setName, type SetLabel } from '../lib/setNumbers'
+import { SetNumber } from './SetNumber'
 import { NumberCell, SwipeToDelete } from './SetList'
 
 /** A set on the workout screen. `key` is only for React/animations and is never saved. */
@@ -27,7 +29,8 @@ interface LiveSetListProps {
 /**
  * The sets of one exercise during a workout. Template targets show as placeholders; the
  * tick appears once kg and reps are filled, and one tap on it completes the set. Swipe a
- * row to the left to delete it (the last remaining set can't be deleted).
+ * row to the left to delete it (the last remaining set can't be deleted). Tap a set's
+ * number to make it a warm-up ("W") or back.
  */
 export const LiveSetList = memo(function LiveSetList({
   exerciseId,
@@ -38,6 +41,9 @@ export const LiveSetList = memo(function LiveSetList({
   onRemoveSet,
 }: LiveSetListProps) {
   const canDelete = sets.length > 1
+  const labels = setLabels(sets)
+  // Warm-ups are matched with last time's warm-ups, working sets with working sets.
+  const previousBySet = matchPrevious(sets, previous)
 
   return (
     <div className="flex flex-col">
@@ -62,10 +68,9 @@ export const LiveSetList = memo(function LiveSetList({
               className="overflow-hidden"
             >
               <LiveSetRow
-                index={i}
+                label={labels[i]}
                 set={set}
-                // Matched by position: set 2 shows what set 2 was last time.
-                previous={previous[i]}
+                previous={previousBySet[i]}
                 canDelete={canDelete}
                 onChange={(patch) => onSetChange(exerciseId, set.key, patch)}
                 onToggle={() => onToggleSet(exerciseId, set.key, set.completedAt == null)}
@@ -80,7 +85,7 @@ export const LiveSetList = memo(function LiveSetList({
 })
 
 function LiveSetRow({
-  index,
+  label,
   set,
   previous,
   canDelete,
@@ -88,7 +93,7 @@ function LiveSetRow({
   onToggle,
   onDelete,
 }: {
-  index: number
+  label: SetLabel
   set: SessionSet
   previous: SetLog | undefined
   canDelete: boolean
@@ -101,7 +106,7 @@ function LiveSetRow({
   const [filled, setFilled] = useState(0)
   const ready = isSetReady(set)
   const done = set.completedAt != null
-  const n = index + 1
+  const name = setName(label)
 
   function copyPrevious() {
     if (!previous) return
@@ -121,13 +126,13 @@ function LiveSetRow({
         done ? 'bg-[color-mix(in_oklab,var(--accent)_15%,var(--surface))]' : 'bg-surface'
       }`}
     >
-      <span className={`text-center font-semibold tabular-nums ${done ? 'text-accent-soft-foreground' : ''}`}>{n}</span>
+      <SetNumber label={label} done={done} onToggle={() => onChange({ warmup: !set.warmup })} />
 
       {previous ? (
         <button
           type="button"
           onClick={copyPrevious}
-          aria-label={`Set ${n}: use last time's ${previous.weightKg} kg for ${previous.reps} reps`}
+          aria-label={`${name}: use last time's ${previous.weightKg} kg for ${previous.reps} reps`}
           className="h-10 truncate rounded-xl text-center text-sm text-muted tabular-nums transition-transform duration-150 active:scale-95"
         >
           {formatSet(previous.weightKg, previous.reps)}
@@ -140,7 +145,7 @@ function LiveSetRow({
 
       <NumberCell
         key={`kg-${filled}`}
-        label={`Set ${n} weight in kg`}
+        label={`${name} weight in kg`}
         value={set.weightKg}
         onChange={(weightKg) => onChange({ weightKg })}
         decimals
@@ -150,7 +155,7 @@ function LiveSetRow({
       />
       <NumberCell
         key={`reps-${filled}`}
-        label={`Set ${n} reps`}
+        label={`${name} reps`}
         value={set.reps}
         onChange={(reps) => onChange({ reps })}
         max={MAX_REPS}
@@ -158,7 +163,7 @@ function LiveSetRow({
         className="w-full"
       />
       <NumberCell
-        label={`Set ${n} reps in reserve`}
+        label={`${name} reps in reserve`}
         value={set.rir}
         onChange={(rir) => onChange({ rir })}
         max={MAX_RIR}
@@ -174,7 +179,7 @@ function LiveSetRow({
               type="button"
               onClick={onToggle}
               aria-pressed={done}
-              aria-label={done ? `Set ${n} done. Tap to undo` : `Complete set ${n}`}
+              aria-label={done ? `${name} done. Tap to undo` : `Complete ${name.toLowerCase()}`}
               initial={{ scale: 0, rotate: -90, opacity: 0 }}
               animate={{ scale: 1, rotate: 0, opacity: 1, transition: spring.bouncy }}
               exit={{ scale: 0, opacity: 0, transition: { duration: 0.15 } }}

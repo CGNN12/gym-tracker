@@ -33,7 +33,14 @@ export async function startSession(workout: Workout): Promise<{ session: Session
       exercises: workout.exercises.map((e) => ({
         exerciseId: e.exerciseId,
         restSec: e.restSec,
-        sets: e.sets.map((target) => ({ target, weightKg: null, reps: null, rir: null, completedAt: null })),
+        sets: e.sets.map((target) => ({
+          target,
+          weightKg: null,
+          reps: null,
+          rir: null,
+          completedAt: null,
+          ...(target.warmup ? { warmup: true } : {}),
+        })),
       })),
       startedAt: Date.now(),
       finishedAt: null,
@@ -55,7 +62,8 @@ export async function cancelSession(id: number): Promise<void> {
 
 /**
  * Finishes a workout: only completed sets are kept. Each one becomes a SetLog (numbered
- * 0, 1, 2… per exercise, so "Previous" can match set 2 with last time's set 2), and the
+ * 0, 1, 2… per exercise, in order; "Previous" matches warm-ups and working sets
+ * separately, see matchPrevious), and the
  * session keeps only the exercises that have at least one completed set.
  * Everything happens in one transaction, so a half-saved workout is impossible.
  */
@@ -73,6 +81,7 @@ export async function finishSession(id: number, exercises: SessionExercise[]): P
       reps: s.reps!,
       rir: s.rir,
       completedAt: s.completedAt!,
+      ...(s.warmup ? { warmup: true } : {}),
     })),
   )
 
