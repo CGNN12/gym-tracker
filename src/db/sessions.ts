@@ -1,0 +1,109 @@
+import Dexie from 'dexie'
+import { db } from './db'
+import type { Session, SessionExercise, SessionSet, SetLog, Workout } from './types'
+
+/** Upper limit for RIR (reps in reserve). */
+export const MAX_RIR = 10
+
+/** A set counts as "ready to tick" once both weight and reps are filled in. */
+export const isSetReady = (set: SessionSet): boolean => set.weightKg != null && set.reps != null
+
+/**
+ * The workout in progress, or undefined. There is at most one.
+ * (sessions.finishedAt can't be indexed — IndexedDB skips null keys — so this scans the
+ * table. It's small: one row per workout ever done.)
+ */
+export function getActiveSession(): Promise<Session | undefined> {
+  return db.sessions.filter((s) => s.finishedAt === null).first()
+}
+
+/**
+ * Starts a workout from a template: copies its exercises and set targets into a new
+ * session. If a workout is already in progress, nothing is created and that one is
+ * returned instead (the caller decides what to tell the user).
+ */
+export async function startSession(workout: Workout): Promise<{ session: Session; alreadyActive: boolean }> {
+  return db.transaction('rw', db.sessions, async () => {
+    const active = await getActiveSession()
+    if (active) return { session: active, alreadyActive: true }
+
+    const session: Session = {
+      workoutId: workout.id ?? null,
+      workoutName: workout.name,
+      exercises: workout.exercises.map((e) => ({
+        exerciseId: e.exerciseId,
+        restSec: e.restSec,
+        sets: e.sets.map((target) => ({ target, weightKg: null, reps: null, rir: null, completedAt: null })),
+      })),
+      startedAt: Date.now(),
+      finishedAt: null,
+    }
+    session.id = await db.sessions.add(session)
+    return { session, alreadyActive: false }
+  })
+}
+
+/** Saves the live state of a workout in progress. Called on every change. */
+export async function saveSessionExercises(id: number, exercises: SessionExercise[]): Promise<void> {
+  await db.sessions.update(id, { exercises })
+}
+
+/** Cancels a workout in progress: it's deleted and leaves no trace in the history. */
+export async function cancelSession(id: number): Promise<void> {
+  await db.sessions.delete(id)
+}
+
+/**
+ * Finishes a workout: only completed sets are kept. Each one becomes a SetLog (numbered
+ * 0, 1, 2… per exercise, so "Previous" can match set 2 with last time's set 2), and the
+ * session keeps only the exercises that have at least one completed set.
+ * Everything happens in one transaction, so a half-saved workout is impossible.
+ */
+export async function finishSession(id: number, exercises: SessionExercise[]): Promise<void> {
+  const done: SessionExercise[] = exercises
+    .map((e) => ({ ...e, sets: e.sets.filter((s) => s.completedAt != null && isSetReady(s)) }))
+    .filter((e) => e.sets.length > 0)
+
+  const logs: SetLog[] = done.flatMap((e) =>
+    e.sets.map((s, setIndex) => ({
+      sessionId: id,
+      exerciseId: e.exerciseId,
+      setIndex,
+      weightKg: s.weightKg!,
+      reps: s.reps!,
+      rir: s.rir,
+      completedAt: s.completedAt!,
+    })),
+  )
+
+  await db.transaction('rw', db.sessions, db.setLogs, async () => {
+    await db.setLogs.bulkAdd(logs)
+    await db.sessions.update(id, { exercises: done, finishedAt: Date.now() })
+  })
+}
+
+/**
+ * For each exercise: the sets from the last finished workout that included it, in set
+ * order. Exercises never done before are missing from the map.
+ * (SetLogs are only written on Finish, so the workout in progress never counts as "last time".)
+ */
+export async function getPreviousSets(exerciseIds: number[]): Promise<Map<number, SetLog[]>> {
+  const entries = await Promise.all(
+    exerciseIds.map(async (exerciseId) => {
+      // The newest log of this exercise, via the [exerciseId+completedAt] index…
+      const latest = await db.setLogs
+        .where('[exerciseId+completedAt]')
+        .between([exerciseId, Dexie.minKey], [exerciseId, Dexie.maxKey])
+        .last()
+      if (!latest) return null
+      // …tells us which workout that was; take all of this exercise's sets from it.
+      const sets = await db.setLogs
+        .where('sessionId')
+        .equals(latest.sessionId)
+        .filter((l) => l.exerciseId === exerciseId)
+        .sortBy('setIndex')
+      return [exerciseId, sets] as const
+    }),
+  )
+  return new Map(entries.filter((e) => e != null))
+}

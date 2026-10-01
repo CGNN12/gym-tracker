@@ -154,19 +154,27 @@ function SetRow({
  * can be typed (a Turkish keyboard's decimal key is a comma); the parsed number (or
  * null when empty) is reported on every change. Keystrokes that would make the text
  * invalid are ignored.
+ *
+ * The text is only read from `value` on mount. To set a new value from outside (e.g.
+ * copying "Previous" into the field), change the component's `key`.
  */
-function NumberCell({
+export function NumberCell({
   label,
   value,
   onChange,
   decimals = false,
   max,
+  placeholder = '–',
+  className = 'w-20',
 }: {
   label: string
   value: number | null
   onChange: (value: number | null) => void
   decimals?: boolean
   max: number
+  placeholder?: string
+  /** Width of the field (an <input> needs a fixed width inside a grid, see below). */
+  className?: string
 }) {
   const [text, setText] = useState(value == null ? '' : String(value))
   const pattern = decimals ? /^\d{0,4}([.,]\d{0,2})?$/ : /^\d{0,3}$/
@@ -185,10 +193,10 @@ function NumberCell({
       value={text}
       onChange={(e) => handleChange(e.target.value)}
       inputMode={decimals ? 'decimal' : 'numeric'}
-      placeholder="–"
+      placeholder={placeholder}
       // Fixed, compact width: an <input> has a large intrinsic minimum width, which
       // otherwise stretches the grid past the card.
-      className="h-10 w-20 min-w-0 justify-self-center px-2 text-center tabular-nums"
+      className={`h-10 min-w-0 justify-self-center px-2 text-center tabular-nums ${className}`}
     />
   )
 }
