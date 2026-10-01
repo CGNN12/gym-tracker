@@ -179,6 +179,7 @@ const isWorkout = (r: Row) =>
   typeof r.name === 'string' &&
   isNum(r.createdAt) &&
   isNum(r.updatedAt) &&
+  isNumOrMissing(r.order) &&
   Array.isArray(r.exercises) &&
   r.exercises.every((e) => isExerciseRow(e, isTemplateSet))
 

@@ -1,4 +1,4 @@
-import { motion } from 'motion/react'
+import { motion, type Variants } from 'motion/react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { spring } from '../lib/motion'
@@ -22,6 +22,24 @@ interface CardMenuProps {
 }
 
 /**
+ * How the menu leaves. Normally the lifted copy settles back onto the card and fades.
+ * With `<AnimatePresence custom={true}>` it just vanishes quickly instead: used when the
+ * long press turns into a drag, because the real card is then already moving under the
+ * finger and a copy gliding back would show the card twice.
+ */
+const exitVariants = {
+  backdrop: {
+    exit: (fast?: boolean) => ({ opacity: 0, transition: { duration: fast ? 0.1 : 0.2 } }),
+  },
+  card: {
+    exit: (fast?: boolean) =>
+      fast
+        ? { opacity: 0, transition: { duration: 0.08 } }
+        : { y: 0, scale: 1, opacity: 0, transition: { ...spring.smooth, opacity: { duration: 0.15, delay: 0.1 } } },
+  },
+} satisfies Record<string, Variants>
+
+/**
  * Long-press menu: the screen dims, a copy of the card lifts from exactly where the card
  * was, and a two-tap Delete slides in below it. Tapping outside closes it. Rendered into
  * <body> (portal) so it sits above everything, including the tab bar. Wrap it in
@@ -40,7 +58,8 @@ export function CardMenu({ rect, label, onClose, onDelete, children }: CardMenuP
         onClick={onClose}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
+        variants={exitVariants.backdrop}
+        exit="exit"
         transition={{ duration: 0.2 }}
         // Opaque (not blurred) backdrop: blurring the whole screen is expensive on phones.
         className="absolute inset-0 bg-backdrop"
@@ -49,7 +68,8 @@ export function CardMenu({ rect, label, onClose, onDelete, children }: CardMenuP
         style={{ top: rect.top, left: rect.left, width: rect.width }}
         initial={{ y: 0, scale: 1 }}
         animate={{ y: lift, scale: 1.03, transition: spring.smooth }}
-        exit={{ y: 0, scale: 1, opacity: 0, transition: { ...spring.smooth, opacity: { duration: 0.15, delay: 0.1 } } }}
+        variants={exitVariants.card}
+        exit="exit"
         className="absolute"
       >
         <div className="relative rounded-3xl border border-white/10 bg-surface-secondary shadow-[0_16px_48px_rgba(0,0,0,0.8)]">

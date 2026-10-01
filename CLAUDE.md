@@ -85,7 +85,7 @@ src/
   heroui-fixes.css       HeroUI hataları için hedefli düzeltmeler (şu an: Drawer'ın sürükleyerek kapatılınca çıkış animasyonu)
   db/
     types.ts             Exercise, Workout, WorkoutExercise, TemplateSet, Session, SetLog, MUSCLE_GROUPS, EQUIPMENT
-    workouts.ts          şablon kaydet/sil, aynı isim kontrolü, deleteExercise (egzersizi şablonlardan da temizler), set sabitleri
+    workouts.ts          şablon kaydet/sil, aynı isim kontrolü, compareWorkouts (liste sırası) + reorderWorkouts, deleteExercise (egzersizi şablonlardan da temizler), set sabitleri
     sessions.ts          canlı antrenman: başlat (tek aktif), canlı durumu kaydet, bitir (SetLog'lar tek transaction'da), iptal, getPreviousSets; deleteSession (geçmişten, SetLog'larıyla)
     backup.ts            yedekleme: createBackup (bütün DB tek JSON, devam eden antrenman hariç), parseBackup (doğrulama, okunur hata mesajları, eski şema yedeklerini yükseltir), restoreBackup (her şeyi tek transaction'da değiştirir; antrenman sürerken reddeder)
     db.ts                Dexie şeması v1 + v2 (sadece veri yükseltmesi: hazır Plank → süre egzersizi, upgradeExerciseToV2), ilk açılışta seed, requestPersistentStorage()
@@ -118,12 +118,12 @@ src/
     LiveSetList.tsx      antrenmandaki setler: SET | PREVIOUS | KG | REPS | RIR | ✓ (süre egzersizinde SET | PREVIOUS | TIME | ✓; tik, kg+tekrar ya da süre dolunca belirir), sola kaydırarak silme; LiveSet (bellekteki React anahtarlı set)
     UndoToast.tsx        "X removed · Undo" kapsülü, 5 sn (eriyen çizgi)
     FinishButton.tsx     "dolan kapsül": tamamlanan setlerle yeşille dolan Finish butonu
-    CardMenu.tsx         basılı tutma menüsü: ekran kararır, kartın kopyası kalkar, iki dokunuşlu Delete (Workouts ve History)
+    CardMenu.tsx         basılı tutma menüsü: ekran kararır, kartın kopyası kalkar, iki dokunuşlu Delete (Workouts ve History); `<AnimatePresence custom={true}>` ile hızlı kaybolur
     WorkoutStats.tsx     StatTiles (süre/set/hacim, isteğe bağlı sayma animasyonu) + ExerciseSummaryRow (dokununca bütün setler); özet ve geçmiş detayı ortak
     SetNumber.tsx        SET sütunu: dokununca ısınma (turuncu-sarı "W") ↔ normal set, numaralar kayarak güncellenir
     ConfirmDeleteButton.tsx iki dokunuşlu silme butonu (iconWhenArmed: sabit genişlik, çöp ikonu)
   pages/
-    WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), ▶ ile antrenman başlatma, basılı tutunca silme menüsü
+    WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), ▶ ile antrenman başlatma, basılı tutunca silme menüsü, basılı tutup hareket edince sürükleyerek sıralama
     LiveWorkoutPage.tsx  /workouts/live: devam eden antrenman, yüzen üst kapsül (süre + Finish), mola (+ klavye açıkken başlıkta mini sayaç), set/egzersiz ekleme, basılı tutup sıralama, üst kapsüle sürükleyerek silme + Undo, eksik set uyarısı, en altta Cancel
     WorkoutSummaryPage.tsx /workouts/summary/:sessionId: Finish sonrası özet (kutlama, süre/set/hacim, egzersiz başına en iyi set, Done); geçmişte antrenman ekranının yerini alır
     WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
@@ -143,7 +143,7 @@ wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = 
 
 ```
 Exercise  { id, name, muscleGroup, equipment, defaultRestSec, isCustom, tracking?: 'time' }
-Workout   { id, name, exercises: [{ exerciseId, sets: [{ weightKg, reps, durationSec?, warmup? }], restSec }], createdAt, updatedAt }   // şablon, ör. "Push"
+Workout   { id, name, exercises: [{ exerciseId, sets: [{ weightKg, reps, durationSec?, warmup? }], restSec }], createdAt, updatedAt, order? }   // şablon, ör. "Push"
 Session   { id, workoutId | null, workoutName, exercises: [{ exerciseId, sets: [{ target, weightKg, reps, durationSec?, rir, completedAt, warmup? }], restSec }], rest?: { exerciseId, endsAt, durationSec } | null, startedAt, finishedAt | null }   // yapılmış bir antrenman
 SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, durationSec?, rir, completedAt, warmup? }
 ```
@@ -162,6 +162,7 @@ SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, durationSec?, r
 - `WorkoutExercise.restSec` şablondaki her egzersiz satırına özeldir. `Exercise.defaultRestSec` sadece başlangıç değeridir.
 - `WorkoutExercise.sets` her set için hedef değerleri tutar (`TemplateSet`). `null` = hedef yok (boş bırakılmış). Set sayısı = dizinin uzunluğu.
 - Bir egzersiz kütüphaneden silinince `deleteExercise` onu bütün şablonlardan da aynı transaction'da çıkarır.
+- `Workout.order`: Workouts listesindeki sıra (0 = en üst), ilk sürüklemede bütün şablonlara tek transaction'da yazılır. Olmayanlar (hiç sıralanmamış ya da sonradan oluşturulmuş) sıralılardan sonra, oluşturulma sırasıyla gelir (`compareWorkouts`). İndekslenmediği için şema versiyonu gerekmedi; yedekte isteğe bağlı.
 - **Bütün zaman damgaları epoch milisaniye (`number`) cinsindendir.** Canlı sayaçlar `Date.now() - startedAt` ile hesaplanmalı. `setInterval` tik'lerini saymak yanlış, çünkü arka plandaki sekmeler zamanlayıcıları yavaşlatır.
 - **Şema string'i:** İlk eleman primary key'dir (`++id` = otomatik artan), geri kalanlar indekstir.
 - **`sessions.finishedAt` bilerek indekslenmedi.** IndexedDB `null` değerleri indeksleyemez, yani böyle bir indeks devam eden antrenmanı hiçbir zaman bulamazdı.
@@ -223,6 +224,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Sadece adresi değiştirmek:** `navigate(path, { replace: true, state: KEEP_VIEW })` sayfa geçişi olmadan URL'yi günceller (ör. yeni şablon ilk kaydedilince `/workouts/new` → `/workouts/5`).
 - **Kaydırarak silme:** Motion `drag="x"` + `dragDirectionLock`, arkada kırmızı çöp alanı (`SetList`).
 - **Basılı tutma menüsü:** `useLongPress` + `CardMenu` (portal): ekran kararır, kartın kopyası yerinden büyüyerek kalkar, altında aksiyon (`WorkoutsPage`, `HistoryPage`).
+- **Menüden sürüklemeye (Workouts listesi):** Basılı tutunca menü açılır; parmak kalkmadan ~10px hareket ederse menü hızla kaybolur (`AnimatePresence custom`) ve `dragControls.start(pointermove)` ile aynı parmaktan kart sürüklenir. Hareketsiz bırakılırsa menü açık kalır. Sürükleme sırasında liste yerel bir kopyayı gösterir, yeni sıra veritabanından gelene kadar korunur (geri zıplama olmaz).
 - **Basılı tutup sürükleyerek sıralama:** Motion `Reorder` + `dragListener={false}`. `useLongPress` tetiklenince `dragControls.start(event)` ile aynı parmaktan sürükleme başlar. Tutamak yok (kullanıcının seçimi). `Reorder` kenarlarda sayfayı kendisi kaydırır (`WorkoutEditorPage` → `ExerciseItem`, `LiveWorkoutPage` → `LiveExerciseItem`). **Sadece sürüklenen kart** başlığına küçülür, tek seferde (bütün kartları küçültmek parmağı karttan koparıyordu). Sürüklemenin bittiğini `onDragEnd` değil `pointerup` söyler (hiç hareket etmeden bırakılan basılı tutma bir sürükleme olmaz).
 - **Sürükleyerek silme (antrenman):** Sürüklerken üst kapsül çöp kutusuna dönüşür; parmak kapsülün alt kenarının üstündeyse kırmızı + titreşim, bırakınca silinir ve 5 sn **Undo** sunulur. Antrenmanda egzersiz silmenin tek yolu bu (kartta Remove yok).
 
@@ -339,6 +341,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - Isınma setleri: set numarasına dokununca W (şablonda ve antrenmanda)
 - Ayarlar: JSON yedekleme (dışa aktar / her şeyi değiştirerek geri yükle)
 - #27–#28 süre ile ölçülen egzersizler (Plank): şablonda, antrenmanda, özette, geçmişte ve metinde TIME
+- Workouts listesinde şablonları basılı tutup sürükleyerek sıralama
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 
