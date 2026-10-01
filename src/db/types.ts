@@ -29,6 +29,9 @@ export const EQUIPMENT = [
 
 export type Equipment = (typeof EQUIPMENT)[number]
 
+/** How an exercise's sets are measured: weight × reps (most exercises) or a duration (e.g. Plank). */
+export type Tracking = 'reps' | 'time'
+
 /** An entry in the exercise library. */
 export interface Exercise {
   id?: number
@@ -36,14 +39,21 @@ export interface Exercise {
   muscleGroup: MuscleGroup
   equipment: Equipment
   defaultRestSec: number
+  /** 'time' = sets are a duration, no weight or reps (e.g. Plank). Missing = weight × reps. */
+  tracking?: 'time'
   /** true for exercises the user added themselves (seed exercises are false). */
   isCustom: boolean
 }
 
-/** A planned set in a template: target weight and reps. null = no target (left blank). */
+/**
+ * A planned set in a template: target weight and reps, or a target duration for time
+ * exercises (see Exercise.tracking). null = no target (left blank).
+ */
 export interface TemplateSet {
   weightKg: number | null
   reps: number | null
+  /** Target duration in seconds, for time exercises. Only stored when set. */
+  durationSec?: number
   /** true = a warm-up set (shown as "W", not counted in set numbers or workout stats). Missing = a working set. */
   warmup?: boolean
 }

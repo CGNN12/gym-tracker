@@ -24,6 +24,7 @@ let nextSetKey = 0
 const makeSet = (from: TemplateSet = blankSet()): DraftSet => ({
   weightKg: from.weightKg,
   reps: from.reps,
+  durationSec: from.durationSec,
   key: nextSetKey++,
 })
 
@@ -36,8 +37,14 @@ const toDraft = (exercises: WorkoutExercise[]): DraftExercise[] =>
 const fromDraft = (rows: DraftExercise[]): WorkoutExercise[] =>
   rows.map((r) => ({
     exerciseId: r.exerciseId,
-    // `warmup` is only stored when true, so a set switched back to working compares equal.
-    sets: r.sets.map(({ weightKg, reps, warmup }) => ({ weightKg, reps, ...(warmup ? { warmup: true } : {}) })),
+    // `warmup` is only stored when true (and `durationSec` when set), so a set switched
+    // back to working, or a cleared duration, compares equal.
+    sets: r.sets.map(({ weightKg, reps, durationSec, warmup }) => ({
+      weightKg,
+      reps,
+      ...(durationSec != null ? { durationSec } : {}),
+      ...(warmup ? { warmup: true } : {}),
+    })),
     restSec: r.restSec,
   }))
 
@@ -373,7 +380,7 @@ function ExerciseItem({
 
 /**
  * One exercise in the template. Collapsed: name, equipment, "3 sets" and the blue rest pill.
- * Tap to expand the sets (kg × reps) and Remove (two taps). The rest pill opens the rest sheet.
+ * Tap to expand the sets (kg × reps, or time) and Remove (two taps). The rest pill opens the rest sheet.
  * Hold the header to drag the card (see ExerciseItem).
  */
 function ExerciseSlot({
@@ -434,7 +441,12 @@ function ExerciseSlot({
             className="overflow-hidden"
           >
             <div className="flex flex-col gap-3 px-3 pb-4">
-              <SetList sets={row.sets} onChange={(sets) => onChange({ sets })} makeSet={makeSet} />
+              <SetList
+                sets={row.sets}
+                tracking={exercise.tracking ?? 'reps'}
+                onChange={(sets) => onChange({ sets })}
+                makeSet={makeSet}
+              />
               <ConfirmDeleteButton label="Remove" iconWhenArmed size="sm" onConfirm={onRemove} className="w-24 self-start" />
             </div>
           </motion.div>

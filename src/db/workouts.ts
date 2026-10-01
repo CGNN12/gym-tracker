@@ -8,6 +8,8 @@ export const MAX_SETS = 20
 /** Highest accepted target weight (kg) and reps; guards against typos like 6000. */
 export const MAX_WEIGHT_KG = 1000
 export const MAX_REPS = 999
+/** Longest accepted duration for a time exercise: 59:59. */
+export const MAX_DURATION_SEC = 59 * 60 + 59
 
 export const blankSet = (): TemplateSet => ({ weightKg: null, reps: null })
 
