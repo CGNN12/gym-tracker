@@ -87,13 +87,13 @@ src/
     types.ts             Exercise, Workout, WorkoutExercise, TemplateSet, Session, SetLog, MUSCLE_GROUPS, EQUIPMENT
     workouts.ts          şablon kaydet/sil, aynı isim kontrolü, deleteExercise (egzersizi şablonlardan da temizler), set sabitleri
     sessions.ts          canlı antrenman: başlat (tek aktif), canlı durumu kaydet, bitir (SetLog'lar tek transaction'da), iptal, getPreviousSets; deleteSession (geçmişten, SetLog'larıyla)
-    backup.ts            yedekleme: createBackup (bütün DB tek JSON, devam eden antrenman hariç), parseBackup (doğrulama, okunur hata mesajları), restoreBackup (her şeyi tek transaction'da değiştirir; antrenman sürerken reddeder)
-    db.ts                Dexie şeması v1, ilk açılışta seed, requestPersistentStorage()
-    seedExercises.ts     varsayılan mola süreleriyle 105 İngilizce egzersiz
+    backup.ts            yedekleme: createBackup (bütün DB tek JSON, devam eden antrenman hariç), parseBackup (doğrulama, okunur hata mesajları, eski şema yedeklerini yükseltir), restoreBackup (her şeyi tek transaction'da değiştirir; antrenman sürerken reddeder)
+    db.ts                Dexie şeması v1 + v2 (sadece veri yükseltmesi: hazır Plank → süre egzersizi, upgradeExerciseToV2), ilk açılışta seed, requestPersistentStorage()
+    seedExercises.ts     varsayılan mola süreleriyle 105 İngilizce egzersiz (Plank `tracking: 'time'`)
   lib/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
-    format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatMinutes(ms) → "48 min", formatNumber → "2,040", formatDaysAgo → "today" / "yesterday" / "3 days ago"
-    sessionStats.ts      workingSets, setVolume, bestSet (en ağır, eşitse çok tekrarlı), sessionTotals (süre/set/hacim) — ısınma setleri sayılmaz
+    format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatSetResult → "60 kg × 8" / süre setinde "1:00", formatMinutes(ms) → "48 min", formatNumber → "2,040", formatDaysAgo → "today" / "yesterday" / "3 days ago"
+    sessionStats.ts      workingSets, isTimeSet, setVolume, totalDuration, bestSet (en ağır, eşitse çok tekrarlı; süre setinde en uzun), sessionTotals (süre/set/hacim) — ısınma setleri sayılmaz
     setNumbers.ts        setLabels (W, 1, 2…), matchPrevious (ısınma↔ısınma, normal↔normal), setName
     workoutText.ts       workoutText (biten antrenman → düz metin: başlık, tarih·saat·süre, özet, egzersiz başına setler; W ve RIR dahil), copyText (Clipboard API, http'de execCommand yedeği)
     useNow.ts            her saniye güncellenen Date.now() (canlı sayaçlar için)
@@ -112,10 +112,10 @@ src/
     RestTimePicker.tsx   büyük mavi m:ss göstergesi, ±15 sn yuvarlak butonlar, hazır süre chip'leri (0–600 sn)
     RestSheet.tsx        RestPill (mavi mola hapı) + RestSheet (RestTimePicker'lı alt panel); düzenleyici ve antrenman ortak kullanır
     RestCapsule.tsx      antrenmandaki mola geri sayımı: altta yüzen kapsül, eriyen dolgu, dokununca −30/Skip/+30, "Rest over"
-    ExerciseFormSheet.tsx HeroUI Drawer tabanlı alt panel: egzersiz ekleme/düzenleme
+    ExerciseFormSheet.tsx HeroUI Drawer tabanlı alt panel: egzersiz ekleme/düzenleme (Track: Weight & reps | Time)
     ExercisePickerSheet.tsx şablona egzersiz seçme paneli (arama, filtre, çoklu seçim)
-    SetList.tsx          şablondaki setler: SET | KG | REPS satırları, sola kaydırarak silme, "Add set"; NumberCell ve SwipeToDelete'i de dışa açar
-    LiveSetList.tsx      antrenmandaki setler: SET | PREVIOUS | KG | REPS | RIR | ✓ (tik, kg+tekrar dolunca belirir), sola kaydırarak silme; LiveSet (bellekteki React anahtarlı set)
+    SetList.tsx          şablondaki setler: SET | KG | REPS satırları (süre egzersizinde SET | TIME), sola kaydırarak silme, "Add set"; NumberCell, DurationCell (mikrodalga tarzı m:ss girişi) ve SwipeToDelete'i de dışa açar
+    LiveSetList.tsx      antrenmandaki setler: SET | PREVIOUS | KG | REPS | RIR | ✓ (süre egzersizinde SET | PREVIOUS | TIME | ✓; tik, kg+tekrar ya da süre dolunca belirir), sola kaydırarak silme; LiveSet (bellekteki React anahtarlı set)
     UndoToast.tsx        "X removed · Undo" kapsülü, 5 sn (eriyen çizgi)
     FinishButton.tsx     "dolan kapsül": tamamlanan setlerle yeşille dolan Finish butonu
     CardMenu.tsx         basılı tutma menüsü: ekran kararır, kartın kopyası kalkar, iki dokunuşlu Delete (Workouts ve History)
@@ -142,10 +142,10 @@ wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = 
 ## 5. Veri modeli ve veritabanı kuralları (`src/db`)
 
 ```
-Exercise  { id, name, muscleGroup, equipment, defaultRestSec, isCustom }
-Workout   { id, name, exercises: [{ exerciseId, sets: [{ weightKg, reps, warmup? }], restSec }], createdAt, updatedAt }   // şablon, ör. "Push"
-Session   { id, workoutId | null, workoutName, exercises: [{ exerciseId, sets: [{ target, weightKg, reps, rir, completedAt, warmup? }], restSec }], rest?: { exerciseId, endsAt, durationSec } | null, startedAt, finishedAt | null }   // yapılmış bir antrenman
-SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, rir, completedAt, warmup? }
+Exercise  { id, name, muscleGroup, equipment, defaultRestSec, isCustom, tracking?: 'time' }
+Workout   { id, name, exercises: [{ exerciseId, sets: [{ weightKg, reps, durationSec?, warmup? }], restSec }], createdAt, updatedAt }   // şablon, ör. "Push"
+Session   { id, workoutId | null, workoutName, exercises: [{ exerciseId, sets: [{ target, weightKg, reps, durationSec?, rir, completedAt, warmup? }], restSec }], rest?: { exerciseId, endsAt, durationSec } | null, startedAt, finishedAt | null }   // yapılmış bir antrenman
+SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, durationSec?, rir, completedAt, warmup? }
 ```
 
 - **Şablonlar ile yapılmış antrenmanlar ayrıdır.** Bir `Workout`'u düzenlemek ya da silmek geçmişi asla değiştirmemeli.
@@ -154,6 +154,11 @@ SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, rir, completedA
 - `Session.rest`: çalışan mola geri sayımı. Kalan süre her zaman `endsAt - Date.now()`; ±30 `endsAt` ve `durationSec`'i birlikte kaydırır. Uygulama kapalıyken biten mola açılışta sessizce düşürülür.
 - `SetLog`'lar sadece **Finish anında** yazılır (`setIndex` egzersiz başına 0, 1, 2…). Cancel iz bırakmaz; "Previous" sadece bitmiş antrenmanlardan okunur.
 - **Isınma setleri:** `warmup` sadece `true` iken saklanır (yoksa normal set; eski kayıtlar da böyle). Set numaraları sadece normal setleri sayar (`W 1 2`). Previous ısınmayı ısınmayla, normal seti normal setle eşler. Özet/geçmiş istatistikleri (set, hacim, en iyi set) ısınmayı saymaz; Finish dolgusu ve eksik set uyarısı sayar. Isınmadan sonra da mola başlar. "Add set" her zaman normal set ekler.
+- **Süre egzersizleri (ör. Plank):** `Exercise.tracking: 'time'` (yoksa kilo × tekrar), egzersiz formundaki "Track" seçimiyle değişir. Setlerde kg/tekrar yerine `durationSec` (saniye) kullanılır; sadece doluyken saklanır. Kullanıcı kararı: **kg sütunu yok, sadece manuel giriş, kronometre yok.**
+  - Giriş mikrodalga gibi: rakamlar sağdan dolar (`130` → `1:30`), sadece sayı klavyesi gerekir; üst sınır 59:59 (`MAX_DURATION_SEC`).
+  - `isSetReady` sete bakar: süre ya da kg+tekrar doluysa set hazırdır. Gösterim de egzersizin şu anki ayarına göre değil, setin verisine göre yapılır (`isTimeSet`); böylece tür sonradan değişse de geçmiş bozulmaz.
+  - `SetLog`'da süre setleri `weightKg: 0, reps: 0` + `durationSec` ile yazılır (alanlar zorunlu sayı). Bu 0'lar hiçbir yerde gösterilmez.
+  - Previous sadece aynı türden setle eşleşir. İstatistik: set sayısına dahil, hacme dahil değil; en iyi set en uzun süren set.
 - `WorkoutExercise.restSec` şablondaki her egzersiz satırına özeldir. `Exercise.defaultRestSec` sadece başlangıç değeridir.
 - `WorkoutExercise.sets` her set için hedef değerleri tutar (`TemplateSet`). `null` = hedef yok (boş bırakılmış). Set sayısı = dizinin uzunluğu.
 - Bir egzersiz kütüphaneden silinince `deleteExercise` onu bütün şablonlardan da aynı transaction'da çıkarır.
@@ -161,11 +166,11 @@ SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, rir, completedA
 - **Şema string'i:** İlk eleman primary key'dir (`++id` = otomatik artan), geri kalanlar indekstir.
 - **`sessions.finishedAt` bilerek indekslenmedi.** IndexedDB `null` değerleri indeksleyemez, yani böyle bir indeks devam eden antrenmanı hiçbir zaman bulamazdı.
 - `[exerciseId+completedAt]` bileşik indeksi, "bu egzersizde geçen sefer ne kaldırdım?" sorusu için var.
-- **Şema değişikliği: `db.version(2).stores(...).upgrade(...)` ekle. `version(1)`'i asla düzenleme.** Aksi halde telefondaki mevcut veriler bozulur.
+- **Şema değişikliği: yeni bir `db.version(n).stores(...).upgrade(...)` ekle (şu an en yenisi `version(2)`). Var olan bir versiyonu asla düzenleme.** Aksi halde telefondaki mevcut veriler bozulur. Sadece veri değişiyorsa `stores({})` yeterli (`version(2)` gibi). Yeni kurulumlarda `upgrade` çalışmaz, bu yüzden seed de güncel olmalı.
 - `db.on('populate')` egzersizleri sadece bir kez, veritabanı ilk oluşturulduğunda yükler.
 - **Hazır ve özel egzersizler:** Hazır egzersizler `isCustom: false` ile gelir ve silinemez, sadece düzenlenebilir. Kullanıcının eklediği egzersizlerde `isCustom: true` olur.
 - Aynı isimli egzersizler büyük/küçük harfe bakılmadan reddedilir (bkz. `ExerciseFormSheet`).
-- **Yedekleme:** Dosya `{ app: 'gym-tracker', format, schemaVersion, exportedAt, data: { exercises, workouts, sessions, setLogs } }`, id'ler dahil (session ve SetLog'lar id'lere bağlı). Import sadece **"her şeyi değiştir"** (birleştirme yok, kullanıcı kararı). `schemaVersion > db.verno` olan yedek reddedilir. **Share `.txt` dosyası paylaşır** (içerik yine JSON): Chrome sadece sabit bir dosya türü listesini paylaşır, `.json` listede yok ve `canShare()` türü kontrol etmez, `share()` `NotAllowedError` ile reddeder. Download `.json` kalır; Restore ikisini de kabul eder (içeriğe bakar). Şemaya `version(2)` eklenirse `parseBackup`/`restoreBackup` eski yedekleri de yükseltmeli.
+- **Yedekleme:** Dosya `{ app: 'gym-tracker', format, schemaVersion, exportedAt, data: { exercises, workouts, sessions, setLogs } }`, id'ler dahil (session ve SetLog'lar id'lere bağlı). Import sadece **"her şeyi değiştir"** (birleştirme yok, kullanıcı kararı). `schemaVersion > db.verno` olan yedek reddedilir. **Share `.txt` dosyası paylaşır** (içerik yine JSON): Chrome sadece sabit bir dosya türü listesini paylaşır, `.json` listede yok ve `canShare()` türü kontrol etmez, `share()` `NotAllowedError` ile reddeder. Download `.json` kalır; Restore ikisini de kabul eder (içeriğe bakar). Her yeni şema versiyonunda `parseBackup` eski yedekleri de yükseltmeli (`upgrade()`; v1 → v2 için `upgradeExerciseToV2`).
 - Bileşenlerde veri okumak için `useLiveQuery` kullan. Veri değişince otomatik güncellenir. `undefined` dönmesi "hâlâ yükleniyor" demektir.
 
 ---
@@ -333,6 +338,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - Geçmiş: aylara göre gruplu liste, antrenman detayı, basılı tutarak silme
 - Isınma setleri: set numarasına dokununca W (şablonda ve antrenmanda)
 - Ayarlar: JSON yedekleme (dışa aktar / her şeyi değiştirerek geri yükle)
+- #27–#28 süre ile ölçülen egzersizler (Plank): şablonda, antrenmanda, özette, geçmişte ve metinde TIME
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 
