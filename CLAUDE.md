@@ -87,11 +87,12 @@ src/
     types.ts             Exercise, Workout, WorkoutExercise, TemplateSet, Session, SetLog, MUSCLE_GROUPS, EQUIPMENT
     workouts.ts          şablon kaydet/sil, aynı isim kontrolü, deleteExercise (egzersizi şablonlardan da temizler), set sabitleri
     sessions.ts          canlı antrenman: başlat (tek aktif), canlı durumu kaydet, bitir (SetLog'lar tek transaction'da), iptal, getPreviousSets; deleteSession (geçmişten, SetLog'larıyla)
+    backup.ts            yedekleme: createBackup (bütün DB tek JSON, devam eden antrenman hariç), parseBackup (doğrulama, okunur hata mesajları), restoreBackup (her şeyi tek transaction'da değiştirir; antrenman sürerken reddeder)
     db.ts                Dexie şeması v1, ilk açılışta seed, requestPersistentStorage()
     seedExercises.ts     varsayılan mola süreleriyle 105 İngilizce egzersiz
   lib/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
-    format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatMinutes(ms) → "48 min", formatNumber → "2,040"
+    format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatMinutes(ms) → "48 min", formatNumber → "2,040", formatDaysAgo → "today" / "yesterday" / "3 days ago"
     sessionStats.ts      workingSets, setVolume, bestSet (en ağır, eşitse çok tekrarlı), sessionTotals (süre/set/hacim) — ısınma setleri sayılmaz
     setNumbers.ts        setLabels (W, 1, 2…), matchPrevious (ısınma↔ısınma, normal↔normal), setName
     workoutText.ts       workoutText (biten antrenman → düz metin: başlık, tarih·saat·süre, özet, egzersiz başına setler; W ve RIR dahil), copyText (Clipboard API, http'de execCommand yedeği)
@@ -129,7 +130,7 @@ src/
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
     HistoryPage.tsx      biten antrenmanlar: en yeni üstte, aylara göre gruplu kartlar (ad, tarih, süre · set · hacim; egzersiz adları yok), basılı tutunca silme, FIRST_PAINT_ROWS kalıbı
     HistoryDetailPage.tsx /history/:sessionId: tarih + saat, sağda kopyala butonu (metin olarak panoya, ✓ geri bildirimi), StatTiles, açılır egzersiz satırları (salt okunur)
-    SettingsPage.tsx     yer tutucu
+    SettingsPage.tsx     sadece yedekleme: tek kart + Backup | Restore seçici (kayan yeşil gösterge; kart sabit, iki taraf aynı grid hücresinde, sadece metin/buton değişir). Download (+ destekleniyorsa Share), "Last backup" (localStorage), dosya seç → içerik önizlemesi → iki dokunuşlu "Replace all data"
 .github/workflows/ci.yml PR'larda ve main'de CI (lint + build); main'e push'ta CD (deploy)
 wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = single-page-application
 ```
@@ -164,6 +165,7 @@ SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, rir, completedA
 - `db.on('populate')` egzersizleri sadece bir kez, veritabanı ilk oluşturulduğunda yükler.
 - **Hazır ve özel egzersizler:** Hazır egzersizler `isCustom: false` ile gelir ve silinemez, sadece düzenlenebilir. Kullanıcının eklediği egzersizlerde `isCustom: true` olur.
 - Aynı isimli egzersizler büyük/küçük harfe bakılmadan reddedilir (bkz. `ExerciseFormSheet`).
+- **Yedekleme:** Dosya `{ app: 'gym-tracker', format, schemaVersion, exportedAt, data: { exercises, workouts, sessions, setLogs } }`, id'ler dahil (session ve SetLog'lar id'lere bağlı). Import sadece **"her şeyi değiştir"** (birleştirme yok, kullanıcı kararı). `schemaVersion > db.verno` olan yedek reddedilir. Şemaya `version(2)` eklenirse `parseBackup`/`restoreBackup` eski yedekleri de yükseltmeli.
 - Bileşenlerde veri okumak için `useLiveQuery` kullan. Veri değişince otomatik güncellenir. `undefined` dönmesi "hâlâ yükleniyor" demektir.
 
 ---
@@ -330,12 +332,13 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - #16–#20 **canlı antrenman** (başlatma, set tikleme, Previous/RIR, Finish/Cancel, mola + titreşim + Wake Lock, "devam ediyor" kartı, antrenmanda set/egzersiz ekleme, sıralama, sürükleyerek silme + Undo, Finish sonrası özet)
 - Geçmiş: aylara göre gruplu liste, antrenman detayı, basılı tutarak silme
 - Isınma setleri: set numarasına dokununca W (şablonda ve antrenmanda)
+- Ayarlar: JSON yedekleme (dışa aktar / her şeyi değiştirerek geri yükle)
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 
-1. **Ayarlar:** Bütün veritabanının JSON olarak dışa/içe aktarılması (yedekleme). Önemli, çünkü veriler sadece telefonda duruyor.
-2. **İsteğe bağlı / kullanıcının sonraya bıraktıkları:**
+1. **İsteğe bağlı / kullanıcının sonraya bıraktıkları:**
    - Workouts listesinde basılı tutma menüsü açıkken Android geri tuşu menüyü kapatsın (şu an bir önceki sayfaya gidiyor)
    - her PR için Cloudflare önizleme linkleri (+ tasarım review'u için taslak PR'lar)
    - kişisel rekorlar
+   - yedeklemede Share butonunun Android'de gerçekten çıkıp çıkmadığını canlı sitede (HTTPS) kontrol et; `.json` Chrome'un paylaşılabilir dosya türlerinde yoksa gizli kalır
    - **Egzersiz bazında gelişim/grafik sayfası istenmiyor** (kullanıcı kararı, tekrar önerme)
