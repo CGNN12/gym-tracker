@@ -1,4 +1,4 @@
-import type { Equipment, Exercise, MuscleGroup } from './types'
+import type { Equipment, Exercise, MuscleGroup, Tracking } from './types'
 
 type Seed = Omit<Exercise, 'id' | 'isCustom'>
 
@@ -9,9 +9,15 @@ const ABS_REST = 60
 function group(
   muscleGroup: MuscleGroup,
   restSec: number,
-  items: [name: string, equipment: Equipment][],
+  items: [name: string, equipment: Equipment, tracking?: Tracking][],
 ): Seed[] {
-  return items.map(([name, equipment]) => ({ name, equipment, muscleGroup, defaultRestSec: restSec }))
+  return items.map(([name, equipment, tracking]) => ({
+    name,
+    equipment,
+    muscleGroup,
+    defaultRestSec: restSec,
+    ...(tracking === 'time' ? { tracking } : {}),
+  }))
 }
 
 export const SEED_EXERCISES: Seed[] = [
@@ -142,7 +148,7 @@ export const SEED_EXERCISES: Seed[] = [
     ['Cable Crunch', 'Cable'],
     ['Hanging Leg Raise', 'Bodyweight'],
     ['Lying Leg Raise', 'Bodyweight'],
-    ['Plank', 'Bodyweight'],
+    ['Plank', 'Bodyweight', 'time'],
     ['Ab Wheel Rollout', 'Bodyweight'],
     ['Russian Twist', 'Bodyweight'],
     ['Decline Sit-Up', 'Bodyweight'],

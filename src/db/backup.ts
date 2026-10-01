@@ -1,4 +1,4 @@
-import { db } from './db'
+import { db, upgradeExerciseToV2 } from './db'
 import type { Exercise, Session, SetLog, Workout } from './types'
 
 /** Marks a file as ours, so a random JSON file is never mistaken for a backup. */
@@ -111,7 +111,14 @@ export function parseBackup(text: string): Backup {
     rowsOk(exercises, isExercise) && rowsOk(workouts, isWorkout) && rowsOk(sessions, isSession) && rowsOk(setLogs, isSetLog)
   if (!valid) throw new BackupError('This backup is damaged.')
 
-  return raw as unknown as Backup
+  return upgrade(raw as unknown as Backup)
+}
+
+/** Brings a backup from an older database schema up to the current one. */
+function upgrade(backup: Backup): Backup {
+  if (backup.schemaVersion < 2) backup.data.exercises.forEach(upgradeExerciseToV2)
+  backup.schemaVersion = db.verno
+  return backup
 }
 
 /**
@@ -158,12 +165,14 @@ const isExercise = (r: Row) =>
   typeof r.muscleGroup === 'string' &&
   typeof r.equipment === 'string' &&
   isNum(r.defaultRestSec) &&
+  (r.tracking === undefined || r.tracking === 'time') &&
   typeof r.isCustom === 'boolean'
 
 const isExerciseRow = (e: unknown, setOk: (s: Row) => boolean) =>
   isObject(e) && isId(e.exerciseId) && isNum(e.restSec) && Array.isArray(e.sets) && e.sets.every((s) => isObject(s) && setOk(s))
 
-const isTemplateSet = (s: Row) => isNumOrNull(s.weightKg) && isNumOrNull(s.reps)
+const isTemplateSet = (s: Row) =>
+  isNumOrNull(s.weightKg) && isNumOrNull(s.reps) && (s.durationSec === undefined || isNum(s.durationSec))
 
 const isWorkout = (r: Row) =>
   typeof r.name === 'string' &&

@@ -2,8 +2,8 @@ import { Plus, TrashBin } from '@gravity-ui/icons'
 import { Button, Input } from '@heroui/react'
 import { animate, AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react'
 import { useRef, useState, type ReactNode } from 'react'
-import type { TemplateSet } from '../db/types'
-import { MAX_REPS, MAX_SETS, MAX_WEIGHT_KG } from '../db/workouts'
+import type { TemplateSet, Tracking } from '../db/types'
+import { MAX_DURATION_SEC, MAX_REPS, MAX_SETS, MAX_WEIGHT_KG } from '../db/workouts'
 import { spring } from '../lib/motion'
 import { setLabels, setName, type SetLabel } from '../lib/setNumbers'
 import { SetNumber } from './SetNumber'
@@ -13,6 +13,8 @@ export type DraftSet = TemplateSet & { key: number }
 
 interface SetListProps {
   sets: DraftSet[]
+  /** 'time' = SET | TIME rows (e.g. Plank) instead of SET | KG | REPS. */
+  tracking: Tracking
   onChange: (sets: DraftSet[]) => void
   /** Creates a new draft set (with a fresh key) copying `from`, or blank. */
   makeSet: (from?: TemplateSet) => DraftSet
@@ -23,12 +25,13 @@ const DELETE_DISTANCE = 96
 const DELETE_VELOCITY = -600
 
 /**
- * The sets of one exercise in a template: SET | KG | REPS rows, "Add set" below.
+ * The sets of one exercise in a template: SET | KG | REPS rows (SET | TIME for time
+ * exercises), "Add set" below.
  * Tap a set's number to make it a warm-up ("W") or back.
  * Swipe a row to the left to delete it (a red "trash" area is revealed behind it);
  * the last remaining set can't be deleted.
  */
-export function SetList({ sets, onChange, makeSet }: SetListProps) {
+export function SetList({ sets, tracking, onChange, makeSet }: SetListProps) {
   const canDelete = sets.length > 1
 
   function update(key: number, patch: Partial<TemplateSet>) {
@@ -46,12 +49,20 @@ export function SetList({ sets, onChange, makeSet }: SetListProps) {
     onChange([...sets, makeSet(sets.at(-1))])
   }
 
+  const columns = tracking === 'time' ? 'grid-cols-[2.5rem_1fr]' : 'grid-cols-[2.5rem_1fr_1fr]'
+
   return (
     <div className="flex flex-col gap-1">
-      <div className="grid grid-cols-[2.5rem_1fr_1fr] gap-2 px-1 text-xs font-semibold tracking-wider text-muted uppercase">
+      <div className={`grid ${columns} gap-2 px-1 text-xs font-semibold tracking-wider text-muted uppercase`}>
         <span className="text-center">Set</span>
-        <span className="text-center">kg</span>
-        <span className="text-center">Reps</span>
+        {tracking === 'time' ? (
+          <span className="text-center">Time</span>
+        ) : (
+          <>
+            <span className="text-center">kg</span>
+            <span className="text-center">Reps</span>
+          </>
+        )}
       </div>
 
       <ul className="flex flex-col">
@@ -68,6 +79,8 @@ export function SetList({ sets, onChange, makeSet }: SetListProps) {
               <SetRow
                 label={labels[i]}
                 set={set}
+                tracking={tracking}
+                columns={columns}
                 canDelete={canDelete}
                 onChange={(patch) => update(set.key, patch)}
                 onDelete={() => remove(set.key)}
@@ -88,12 +101,16 @@ export function SetList({ sets, onChange, makeSet }: SetListProps) {
 function SetRow({
   label,
   set,
+  tracking,
+  columns,
   canDelete,
   onChange,
   onDelete,
 }: {
   label: SetLabel
   set: TemplateSet
+  tracking: Tracking
+  columns: string
   canDelete: boolean
   onChange: (patch: Partial<TemplateSet>) => void
   onDelete: () => void
@@ -102,22 +119,32 @@ function SetRow({
     <SwipeToDelete
       canDelete={canDelete}
       onDelete={onDelete}
-      className="grid grid-cols-[2.5rem_1fr_1fr] items-center gap-2 rounded-2xl bg-surface px-1"
+      className={`grid ${columns} items-center gap-2 rounded-2xl bg-surface px-1`}
     >
       <SetNumber label={label} onToggle={() => onChange({ warmup: !set.warmup })} />
-      <NumberCell
-        label={`${setName(label)} weight in kg`}
-        value={set.weightKg}
-        onChange={(weightKg) => onChange({ weightKg })}
-        decimals
-        max={MAX_WEIGHT_KG}
-      />
-      <NumberCell
-        label={`${setName(label)} reps`}
-        value={set.reps}
-        onChange={(reps) => onChange({ reps })}
-        max={MAX_REPS}
-      />
+      {tracking === 'time' ? (
+        <DurationCell
+          label={`${setName(label)} duration`}
+          value={set.durationSec ?? null}
+          onChange={(durationSec) => onChange({ durationSec: durationSec ?? undefined })}
+        />
+      ) : (
+        <>
+          <NumberCell
+            label={`${setName(label)} weight in kg`}
+            value={set.weightKg}
+            onChange={(weightKg) => onChange({ weightKg })}
+            decimals
+            max={MAX_WEIGHT_KG}
+          />
+          <NumberCell
+            label={`${setName(label)} reps`}
+            value={set.reps}
+            onChange={(reps) => onChange({ reps })}
+            max={MAX_REPS}
+          />
+        </>
+      )}
     </SwipeToDelete>
   )
 }
@@ -229,6 +256,67 @@ export function NumberCell({
       placeholder={placeholder}
       // Fixed, compact width: an <input> has a large intrinsic minimum width, which
       // otherwise stretches the grid past the card.
+      className={`h-10 min-w-0 justify-self-center px-2 text-center tabular-nums ${className}`}
+    />
+  )
+}
+
+/** "130" → 90 s: the last two digits are seconds, the rest minutes (like a microwave). */
+function digitsToSec(digits: string): number {
+  return Number(digits.slice(0, -2) || 0) * 60 + Number(digits.slice(-2))
+}
+
+/** 90 s → "130", 45 s → "45". */
+const secToDigits = (sec: number) => String(Math.floor(sec / 60) * 100 + (sec % 60))
+
+/** "130" → "1:30", "5" → "0:05". */
+function showDigits(digits: string): string {
+  if (digits === '') return ''
+  const padded = digits.padStart(3, '0')
+  return `${Number(padded.slice(0, -2))}:${padded.slice(-2)}`
+}
+
+/**
+ * Duration field, typed like a microwave: digits fill in from the right, so "1", "3",
+ * "0" reads 0:01 → 0:13 → 1:30. That needs only the number keyboard (it has no ":"
+ * key). "90" is accepted as 90 seconds and shown as 1:30 once the field loses focus.
+ * Reports seconds (or null when empty) on every change.
+ *
+ * Like NumberCell, the text is only read from `value` on mount; change `key` to reset it.
+ */
+export function DurationCell({
+  label,
+  value,
+  onChange,
+  placeholder = '–',
+  className = 'w-24',
+}: {
+  label: string
+  value: number | null
+  onChange: (seconds: number | null) => void
+  placeholder?: string
+  className?: string
+}) {
+  const [digits, setDigits] = useState(value == null ? '' : secToDigits(value))
+
+  function handleChange(next: string) {
+    const d = next.replace(/\D/g, '').replace(/^0+/, '')
+    if (d.length > 4) return
+    const sec = d === '' ? null : digitsToSec(d)
+    if (sec != null && sec > MAX_DURATION_SEC) return
+    setDigits(d)
+    onChange(sec)
+  }
+
+  return (
+    <Input
+      aria-label={label}
+      value={showDigits(digits)}
+      onChange={(e) => handleChange(e.target.value)}
+      // Tidy "0:90" into "1:30" when done typing.
+      onBlur={() => digits !== '' && setDigits(secToDigits(digitsToSec(digits)))}
+      inputMode="numeric"
+      placeholder={placeholder}
       className={`h-10 min-w-0 justify-self-center px-2 text-center tabular-nums ${className}`}
     />
   )
