@@ -1,13 +1,14 @@
-import { ChevronLeft, ClockArrowRotateLeft } from '@gravity-ui/icons'
+import { Check, ChevronLeft, ClockArrowRotateLeft, Copy, CopyXmark } from '@gravity-ui/icons'
 import { Button } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { motion } from 'motion/react'
-import { useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { EmptyState } from '../components/EmptyState'
 import { ExerciseSummaryRow, StatTiles } from '../components/WorkoutStats'
 import { db } from '../db/db'
-import { fadeUp, stagger } from '../lib/motion'
+import { fadeUp, pressScale, spring, stagger } from '../lib/motion'
+import { copyText, workoutText } from '../lib/workoutText'
 
 /**
  * /history/:sessionId — one finished workout: when, how long, totals and every exercise
@@ -35,6 +36,14 @@ export function HistoryDetailPage() {
     else navigate(-1)
   }
 
+  // Copy button feedback: a check (or a cross) for a moment, then back to the copy icon.
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  useEffect(() => {
+    if (copyState === 'idle') return
+    const t = setTimeout(() => setCopyState('idle'), 1800)
+    return () => clearTimeout(t)
+  }, [copyState])
+
   if (!data) return null // loading: IndexedDB answers within a frame or two
   const { session, exercisesById } = data
 
@@ -51,9 +60,16 @@ export function HistoryDetailPage() {
     )
   }
 
+  const finished = session // narrowed, for the copy handler below
   const started = new Date(session.startedAt)
   const date = started.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
   const time = started.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+
+  async function copy() {
+    const ok = await copyText(workoutText(finished, exercisesById))
+    setCopyState(ok ? 'copied' : 'failed')
+    if (ok) navigator.vibrate?.(15)
+  }
 
   return (
     // No bottom bar on this page, so it brings its own bottom space (pages below a tab get none).
@@ -68,11 +84,48 @@ export function HistoryDetailPage() {
           <ChevronLeft />
           History
         </Button>
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">{session.workoutName}</h1>
-          <p className="mt-1 text-muted">
-            {date} · {time}
-          </p>
+        <div className="flex w-full items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-3xl font-bold tracking-tight">{session.workoutName}</h1>
+            <p className="mt-1 text-muted">
+              {date} · {time}
+            </p>
+          </div>
+          <motion.button
+            type="button"
+            onClick={copy}
+            whileTap={{ scale: pressScale }}
+            aria-label="Copy workout as text"
+            className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-surface"
+          >
+            <AnimatePresence initial={false} mode="popLayout">
+              <motion.span
+                key={copyState}
+                initial={{ scale: 0.4, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.4, opacity: 0 }}
+                transition={spring.snappy}
+                className={`flex ${
+                  copyState === 'copied'
+                    ? 'text-accent-soft-foreground'
+                    : copyState === 'failed'
+                      ? 'text-danger-soft-foreground'
+                      : 'text-foreground'
+                }`}
+              >
+                {copyState === 'copied' ? (
+                  <Check aria-hidden className="size-5" />
+                ) : copyState === 'failed' ? (
+                  <CopyXmark aria-hidden className="size-5" />
+                ) : (
+                  <Copy aria-hidden className="size-5" />
+                )}
+              </motion.span>
+            </AnimatePresence>
+            <span role="status" className="sr-only">
+              {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? "Couldn't copy" : ''}
+            </span>
+          </motion.button>
         </div>
       </header>
 
