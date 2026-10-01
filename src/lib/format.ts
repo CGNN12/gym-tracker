@@ -21,6 +21,12 @@ export function formatSet(weightKg: number, reps: number): string {
   return `${weightKg}x${reps}`
 }
 
+/** A done set as "60 kg × 8", or its time for a time set, e.g. "1:00". */
+export function formatSetResult(s: { weightKg: number | null; reps: number | null; durationSec?: number }): string {
+  if (s.durationSec != null) return formatDuration(s.durationSec)
+  return `${formatNumber(s.weightKg ?? 0)} kg × ${s.reps ?? 0}`
+}
+
 /** A workout's length in words, e.g. "48 min", "1 h 5 min" (seconds are dropped, minimum 1 min). */
 export function formatMinutes(ms: number): string {
   const totalMin = Math.max(1, Math.round(ms / 60000))

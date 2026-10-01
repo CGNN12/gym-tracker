@@ -1,5 +1,5 @@
 import type { Exercise, Session } from '../db/types'
-import { formatMinutes, formatNumber } from './format'
+import { formatMinutes, formatNumber, formatSetResult } from './format'
 import { sessionTotals, workingSets } from './sessionStats'
 
 const DIVIDER = '---------------'
@@ -15,7 +15,11 @@ const DIVIDER = '---------------'
  *   W 50 kg × 8
  *   85 kg × 13 · RIR 1
  *   ---------------
- *   2. …
+ *   2. Plank (Bodyweight) · 2 sets
+ *   1:00
+ *   0:45
+ *   ---------------
+ *   3. …
  *
  * Totals and set counts skip warm-ups, like everywhere else; RIR only appears when it was typed.
  */
@@ -37,7 +41,7 @@ export function workoutText(session: Session, exercisesById: Map<number, Exercis
     const name = exercise ? `${exercise.name} (${exercise.equipment})` : 'Deleted exercise'
     const working = workingSets(e.sets).length
     const lines = e.sets.map((s) => {
-      let line = `${formatNumber(s.weightKg ?? 0)} kg × ${s.reps ?? 0}`
+      let line = formatSetResult(s)
       if (s.warmup) line = `W ${line}`
       if (s.rir != null) line += ` · RIR ${s.rir}`
       return line

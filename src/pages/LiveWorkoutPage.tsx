@@ -57,6 +57,7 @@ const fromLive = (exercises: LiveExercise[]): SessionExercise[] =>
       target: s.target,
       weightKg: s.weightKg,
       reps: s.reps,
+      ...(s.durationSec != null ? { durationSec: s.durationSec } : {}),
       rir: s.rir,
       completedAt: s.completedAt,
       ...(s.warmup ? { warmup: true } : {}),
@@ -200,7 +201,7 @@ function LiveWorkout({ data }: { data: LiveData }) {
     (exerciseId: number, key: number, patch: Partial<SessionSet>) =>
       updateSet(exerciseId, key, (s) => {
         const next = { ...s, ...patch }
-        // Clearing kg or reps of a completed set un-completes it (its tick disappears).
+        // Clearing kg, reps or the time of a completed set un-completes it (its tick disappears).
         return isSetReady(next) ? next : { ...next, completedAt: null }
       }),
     [updateSet],
@@ -243,7 +244,12 @@ function LiveWorkout({ data }: { data: LiveData }) {
       updateExercise(exerciseId, (e) => {
         if (e.sets.length >= MAX_SETS) return e
         const last = e.sets.at(-1)?.target
-        return { ...e, sets: [...e.sets, blankSet({ weightKg: last?.weightKg ?? null, reps: last?.reps ?? null })] }
+        const target = {
+          weightKg: last?.weightKg ?? null,
+          reps: last?.reps ?? null,
+          ...(last?.durationSec != null ? { durationSec: last.durationSec } : {}),
+        }
+        return { ...e, sets: [...e.sets, blankSet(target)] }
       }),
     [updateExercise],
   )
@@ -686,6 +692,7 @@ const LiveExerciseItem = memo(function LiveExerciseItem({
         >
           <LiveSetList
             exerciseId={row.exerciseId}
+            tracking={exercise.tracking ?? 'reps'}
             sets={row.sets}
             previous={previous}
             onSetChange={onSetChange}

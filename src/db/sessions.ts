@@ -5,8 +5,12 @@ import type { RestTimer, Session, SessionExercise, SessionSet, SetLog, Workout }
 /** Upper limit for RIR (reps in reserve). */
 export const MAX_RIR = 10
 
-/** A set counts as "ready to tick" once both weight and reps are filled in. */
-export const isSetReady = (set: SessionSet): boolean => set.weightKg != null && set.reps != null
+/**
+ * A set counts as "ready to tick" once both weight and reps are filled in, or its
+ * duration for time exercises (those never have weight or reps).
+ */
+export const isSetReady = (set: SessionSet): boolean =>
+  set.durationSec != null || (set.weightKg != null && set.reps != null)
 
 /**
  * The workout in progress, or undefined. There is at most one.
@@ -77,8 +81,10 @@ export async function finishSession(id: number, exercises: SessionExercise[]): P
       sessionId: id,
       exerciseId: e.exerciseId,
       setIndex,
-      weightKg: s.weightKg!,
-      reps: s.reps!,
+      // A time set has no weight or reps: they're logged as 0 next to its duration.
+      weightKg: s.weightKg ?? 0,
+      reps: s.reps ?? 0,
+      ...(s.durationSec != null ? { durationSec: s.durationSec } : {}),
       rir: s.rir,
       completedAt: s.completedAt!,
       ...(s.warmup ? { warmup: true } : {}),

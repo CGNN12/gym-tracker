@@ -80,6 +80,8 @@ export interface SessionSet {
   target: TemplateSet
   weightKg: number | null
   reps: number | null
+  /** Duration in seconds, for time exercises (instead of weight and reps). Only stored when typed. */
+  durationSec?: number
   /** Reps in reserve: how many more reps were left in the tank (optional). */
   rir: number | null
   completedAt: number | null
@@ -127,8 +129,12 @@ export interface SetLog {
   sessionId: number
   exerciseId: number
   setIndex: number
+  /** 0 for a time set (see durationSec). */
   weightKg: number
+  /** 0 for a time set (see durationSec). */
   reps: number
+  /** Duration in seconds; set only for time exercises (e.g. Plank). */
+  durationSec?: number
   rir: number | null
   completedAt: number
   /** true = a warm-up set. Missing on sets logged before warm-ups existed (= working sets). */
