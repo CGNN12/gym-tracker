@@ -13,7 +13,7 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon-180x180.png'],
       manifest: {
         name: 'Gym Tracker',
-        short_name: 'Gym',
+        short_name: 'Gym Tracker',
         description: 'Personal bodybuilding workout tracker',
         theme_color: '#000000',
         background_color: '#000000',
