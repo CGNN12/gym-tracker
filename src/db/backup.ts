@@ -148,6 +148,7 @@ const isObject = (v: unknown): v is Row => typeof v === 'object' && v !== null &
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0
 const isNumOrNull = (v: unknown) => v === null || isNum(v)
+const isNumOrMissing = (v: unknown) => v === undefined || isNum(v)
 
 /** An array of rows that all pass `check`, with no duplicate ids. */
 function rowsOk(rows: unknown, check: (r: Row) => boolean): boolean {
@@ -172,7 +173,7 @@ const isExerciseRow = (e: unknown, setOk: (s: Row) => boolean) =>
   isObject(e) && isId(e.exerciseId) && isNum(e.restSec) && Array.isArray(e.sets) && e.sets.every((s) => isObject(s) && setOk(s))
 
 const isTemplateSet = (s: Row) =>
-  isNumOrNull(s.weightKg) && isNumOrNull(s.reps) && (s.durationSec === undefined || isNum(s.durationSec))
+  isNumOrNull(s.weightKg) && isNumOrNull(s.reps) && isNumOrMissing(s.durationSec)
 
 const isWorkout = (r: Row) =>
   typeof r.name === 'string' &&
@@ -186,6 +187,7 @@ const isSessionSet = (s: Row) =>
   isTemplateSet(s.target) &&
   isNumOrNull(s.weightKg) &&
   isNumOrNull(s.reps) &&
+  isNumOrMissing(s.durationSec) &&
   isNumOrNull(s.rir) &&
   isNumOrNull(s.completedAt)
 
@@ -204,5 +206,6 @@ const isSetLog = (r: Row) =>
   isNum(r.setIndex) &&
   isNum(r.weightKg) &&
   isNum(r.reps) &&
+  isNumOrMissing(r.durationSec) &&
   isNumOrNull(r.rir) &&
   isNum(r.completedAt)

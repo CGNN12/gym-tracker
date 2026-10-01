@@ -2,8 +2,8 @@ import { ChevronDown, Clock, ListCheck, WeightHanging } from '@gravity-ui/icons'
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from 'react'
 import type { Exercise, Session, SessionSet } from '../db/types'
-import { formatMinutes, formatNumber } from '../lib/format'
-import { bestSet, sessionTotals, setVolume, workingSets } from '../lib/sessionStats'
+import { formatDuration, formatMinutes, formatNumber, formatSetResult } from '../lib/format'
+import { bestSet, isTimeSet, sessionTotals, setVolume, totalDuration, workingSets } from '../lib/sessionStats'
 import { setLabels } from '../lib/setNumbers'
 import { spring } from '../lib/motion'
 
@@ -68,9 +68,9 @@ function CountUp({ value }: { value: number }) {
 }
 
 /**
- * One exercise of a finished workout: name, "3 sets · 1,920 kg" and the best set (working
- * sets only). Tap to open every set (kg × reps, RIR), warm-ups as an amber "W"; the best
- * one is marked.
+ * One exercise of a finished workout: name, "3 sets · 1,920 kg" (or the total time for a
+ * time exercise, "3 sets · 2:45") and the best set (working sets only). Tap to open every
+ * set (kg × reps or time, RIR), warm-ups as an amber "W"; the best one is marked.
  */
 export function ExerciseSummaryRow({ exercise, sets }: { exercise: Exercise | undefined; sets: SessionSet[] }) {
   const [open, setOpen] = useState(false)
@@ -78,6 +78,8 @@ export function ExerciseSummaryRow({ exercise, sets }: { exercise: Exercise | un
   const working = workingSets(sets)
   const volume = working.reduce((sum, s) => sum + setVolume(s), 0)
   const labels = setLabels(sets)
+  // A time exercise (e.g. Plank) shows its total time instead of a volume.
+  const timed = sets.some(isTimeSet)
 
   return (
     <li className="rounded-3xl bg-surface">
@@ -90,15 +92,14 @@ export function ExerciseSummaryRow({ exercise, sets }: { exercise: Exercise | un
         <div className="min-w-0 flex-1">
           <div className="truncate font-medium">{exercise?.name ?? 'Deleted exercise'}</div>
           <div className="mt-0.5 text-sm text-muted">
-            {working.length} {working.length === 1 ? 'set' : 'sets'} · {formatNumber(volume)} kg
+            {working.length} {working.length === 1 ? 'set' : 'sets'} ·{' '}
+            {timed ? formatDuration(totalDuration(working)) : `${formatNumber(volume)} kg`}
           </div>
         </div>
         {best && (
           <div className="shrink-0 text-right">
             <div className="text-xs text-muted">Best set</div>
-            <div className="font-semibold tabular-nums">
-              {formatNumber(best.weightKg ?? 0)} kg × {best.reps}
-            </div>
+            <div className="font-semibold tabular-nums">{formatSetResult(best)}</div>
           </div>
         )}
         <motion.span animate={{ rotate: open ? 180 : 0 }} transition={spring.snappy} className="flex shrink-0 text-muted">
@@ -126,7 +127,7 @@ export function ExerciseSummaryRow({ exercise, sets }: { exercise: Exercise | un
                     {labels[i]}
                   </span>
                   <span className="font-semibold">
-                    {formatNumber(s.weightKg ?? 0)} kg × {s.reps}
+                    {formatSetResult(s)}
                     {s === best && working.length > 1 && (
                       <span className="ml-2 text-xs font-semibold text-accent-soft-foreground">Best</span>
                     )}
