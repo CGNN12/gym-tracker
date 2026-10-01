@@ -6,23 +6,28 @@ import type { SessionSet, SetLog } from '../db/types'
 import { MAX_REPS, MAX_WEIGHT_KG } from '../db/workouts'
 import { formatSet } from '../lib/format'
 import { pressScale, spring } from '../lib/motion'
-import { NumberCell } from './SetList'
+import { NumberCell, SwipeToDelete } from './SetList'
+
+/** A set on the workout screen. `key` is only for React/animations and is never saved. */
+export type LiveSet = SessionSet & { key: number }
 
 /** SET | PREVIOUS | KG | REPS | RIR | ✓ — shared by the header and every row so the columns line up. */
 const COLUMNS = 'grid grid-cols-[1.5rem_minmax(0,1fr)_3.75rem_3.25rem_2.75rem_2.5rem] items-center gap-1.5'
 
 interface LiveSetListProps {
   exerciseId: number
-  sets: SessionSet[]
+  sets: LiveSet[]
   /** Last time's sets of this exercise, in order (empty if never done). */
   previous: SetLog[]
-  onSetChange: (exerciseId: number, index: number, patch: Partial<SessionSet>) => void
-  onToggleSet: (exerciseId: number, index: number, completing: boolean) => void
+  onSetChange: (exerciseId: number, key: number, patch: Partial<SessionSet>) => void
+  onToggleSet: (exerciseId: number, key: number, completing: boolean) => void
+  onRemoveSet: (exerciseId: number, key: number) => void
 }
 
 /**
  * The sets of one exercise during a workout. Template targets show as placeholders; the
- * tick appears once kg and reps are filled, and one tap on it completes the set.
+ * tick appears once kg and reps are filled, and one tap on it completes the set. Swipe a
+ * row to the left to delete it (the last remaining set can't be deleted).
  */
 export const LiveSetList = memo(function LiveSetList({
   exerciseId,
@@ -30,10 +35,13 @@ export const LiveSetList = memo(function LiveSetList({
   previous,
   onSetChange,
   onToggleSet,
+  onRemoveSet,
 }: LiveSetListProps) {
+  const canDelete = sets.length > 1
+
   return (
-    <div className="flex flex-col gap-1">
-      <div className={`${COLUMNS} px-1 text-xs font-semibold tracking-wider text-muted uppercase`}>
+    <div className="flex flex-col">
+      <div className={`${COLUMNS} px-1 pb-1 text-xs font-semibold tracking-wider text-muted uppercase`}>
         <span className="text-center">Set</span>
         <span className="text-center">Previous</span>
         <span className="text-center">kg</span>
@@ -42,17 +50,30 @@ export const LiveSetList = memo(function LiveSetList({
         <span className="sr-only">Done</span>
       </div>
 
-      <ul className="flex flex-col gap-1">
-        {sets.map((set, i) => (
-          <LiveSetRow
-            key={i}
-            index={i}
-            set={set}
-            previous={previous[i]}
-            onChange={(patch) => onSetChange(exerciseId, i, patch)}
-            onToggle={() => onToggleSet(exerciseId, i, set.completedAt == null)}
-          />
-        ))}
+      <ul className="flex flex-col">
+        <AnimatePresence initial={false}>
+          {sets.map((set, i) => (
+            <motion.li
+              key={set.key}
+              layout="position"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto', transition: spring.smooth }}
+              exit={{ opacity: 0, height: 0, transition: { ...spring.smooth, opacity: { duration: 0.1 } } }}
+              className="overflow-hidden"
+            >
+              <LiveSetRow
+                index={i}
+                set={set}
+                // Matched by position: set 2 shows what set 2 was last time.
+                previous={previous[i]}
+                canDelete={canDelete}
+                onChange={(patch) => onSetChange(exerciseId, set.key, patch)}
+                onToggle={() => onToggleSet(exerciseId, set.key, set.completedAt == null)}
+                onDelete={() => onRemoveSet(exerciseId, set.key)}
+              />
+            </motion.li>
+          ))}
+        </AnimatePresence>
       </ul>
     </div>
   )
@@ -62,14 +83,18 @@ function LiveSetRow({
   index,
   set,
   previous,
+  canDelete,
   onChange,
   onToggle,
+  onDelete,
 }: {
   index: number
   set: SessionSet
   previous: SetLog | undefined
+  canDelete: boolean
   onChange: (patch: Partial<SessionSet>) => void
   onToggle: () => void
+  onDelete: () => void
 }) {
   // The number fields keep their own text, so copying "Previous" into them remounts
   // them with the new values (a new key), see NumberCell.
@@ -87,8 +112,14 @@ function LiveSetRow({
   const placeholder = (v: number | null) => (v == null ? '–' : String(v))
 
   return (
-    <li
-      className={`${COLUMNS} rounded-2xl px-1 py-1 transition-colors duration-300 ${done ? 'bg-accent/15' : ''}`}
+    <SwipeToDelete
+      canDelete={canDelete}
+      onDelete={onDelete}
+      // Opaque backgrounds (the red delete area sits behind the row): the card's surface,
+      // or a solid green-tinted surface for a completed set.
+      className={`${COLUMNS} rounded-2xl px-1 py-1 transition-colors duration-300 ${
+        done ? 'bg-[color-mix(in_oklab,var(--accent)_15%,var(--surface))]' : 'bg-surface'
+      }`}
     >
       <span className={`text-center font-semibold tabular-nums ${done ? 'text-accent-soft-foreground' : ''}`}>{n}</span>
 
@@ -165,6 +196,6 @@ function LiveSetRow({
           )}
         </AnimatePresence>
       </div>
-    </li>
+    </SwipeToDelete>
   )
 }

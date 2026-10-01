@@ -26,8 +26,8 @@ interface RestCapsuleProps {
  * capsule with the time and a draining blue fill; tap it to expand into a card with a big
  * timer, −30 / Skip / +30. When the rest ends it flashes green and slides away.
  *
- * It lives in a zero-height sticky slot at the end of the page, so it floats above the
- * content without taking up space (the page keeps enough bottom padding for it).
+ * Render it inside the page's floating bottom slot (see LiveWorkoutPage), which keeps it
+ * above the content without taking up space.
  */
 export function RestCapsule({ rest, restOver, exerciseName, hidden, onAdjust, onSkip }: RestCapsuleProps) {
   const [expanded, setExpanded] = useState(false)
@@ -44,54 +44,50 @@ export function RestCapsule({ rest, restOver, exerciseName, hidden, onAdjust, on
   const visible = (rest != null || restOver) && !hidden
 
   return (
-    <div className="pointer-events-none sticky bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-10 h-0">
-      <div className="absolute inset-x-0 bottom-0">
-        <AnimatePresence>
-          {visible && (
+    <AnimatePresence>
+      {visible && (
+        <motion.div
+          key="rest"
+          initial={{ y: 96, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 96, opacity: 0, transition: { duration: 0.25 } }}
+          transition={spring.smooth}
+          className={`pointer-events-auto relative overflow-hidden rounded-[28px] border shadow-[0_12px_40px_rgba(0,0,0,0.7)] transition-colors duration-300 ${
+            restOver ? 'border-transparent bg-accent text-accent-foreground' : 'border-rest bg-surface'
+          }`}
+        >
+          {rest && !restOver ? (
+            <>
+              {/* A new key for each new end time restarts the fill from the right place. */}
+              <DrainingFill key={rest.endsAt} rest={rest} />
+              <RunningHeader
+                rest={rest}
+                exerciseName={exerciseName}
+                expanded={expanded}
+                onToggle={() => setExpanded((e) => !e)}
+              />
+            </>
+          ) : (
             <motion.div
-              key="rest"
-              initial={{ y: 96, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 96, opacity: 0, transition: { duration: 0.25 } }}
-              transition={spring.smooth}
-              className={`pointer-events-auto relative overflow-hidden rounded-[28px] border shadow-[0_12px_40px_rgba(0,0,0,0.7)] transition-colors duration-300 ${
-                restOver ? 'border-transparent bg-accent text-accent-foreground' : 'border-rest bg-surface'
-              }`}
+              initial={{ scale: 0.6, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1, transition: spring.bouncy }}
+              className="flex h-14 items-center justify-center gap-2 font-semibold"
+              role="status"
             >
-              {rest && !restOver ? (
-                <>
-                  {/* A new key for each new end time restarts the fill from the right place. */}
-                  <DrainingFill key={rest.endsAt} rest={rest} />
-                  <RunningHeader
-                    rest={rest}
-                    exerciseName={exerciseName}
-                    expanded={expanded}
-                    onToggle={() => setExpanded((e) => !e)}
-                  />
-                </>
-              ) : (
-                <motion.div
-                  initial={{ scale: 0.6, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1, transition: spring.bouncy }}
-                  className="flex h-14 items-center justify-center gap-2 font-semibold"
-                  role="status"
-                >
-                  <Check aria-hidden className="size-5" />
-                  Rest over
-                </motion.div>
-              )}
-
-              {/* The controls grow and shrink in height with the same spring both ways, so the
-                  card opens and closes equally smoothly — also when the rest ends while open.
-                  (While leaving, AnimatePresence keeps rendering them with their last props.) */}
-              <AnimatePresence initial={false}>
-                {expanded && rest && <Controls key="controls" rest={rest} onAdjust={onAdjust} onSkip={onSkip} />}
-              </AnimatePresence>
+              <Check aria-hidden className="size-5" />
+              Rest over
             </motion.div>
           )}
-        </AnimatePresence>
-      </div>
-    </div>
+
+          {/* The controls grow and shrink in height with the same spring both ways, so the
+              card opens and closes equally smoothly — also when the rest ends while open.
+              (While leaving, AnimatePresence keeps rendering them with their last props.) */}
+          <AnimatePresence initial={false}>
+            {expanded && rest && <Controls key="controls" rest={rest} onAdjust={onAdjust} onSkip={onSkip} />}
+          </AnimatePresence>
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }
 

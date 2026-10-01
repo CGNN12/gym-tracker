@@ -1,7 +1,7 @@
 import { Plus, TrashBin } from '@gravity-ui/icons'
 import { Button, Input } from '@heroui/react'
 import { animate, AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { TemplateSet } from '../db/types'
 import { MAX_REPS, MAX_SETS, MAX_WEIGHT_KG } from '../db/workouts'
 import { spring } from '../lib/motion'
@@ -93,6 +93,47 @@ function SetRow({
   onChange: (patch: Partial<TemplateSet>) => void
   onDelete: () => void
 }) {
+  return (
+    <SwipeToDelete
+      canDelete={canDelete}
+      onDelete={onDelete}
+      className="grid grid-cols-[2.5rem_1fr_1fr] items-center gap-2 rounded-2xl bg-surface px-1"
+    >
+      <span className="text-center font-semibold tabular-nums">{index + 1}</span>
+      <NumberCell
+        label={`Set ${index + 1} weight in kg`}
+        value={set.weightKg}
+        onChange={(weightKg) => onChange({ weightKg })}
+        decimals
+        max={MAX_WEIGHT_KG}
+      />
+      <NumberCell
+        label={`Set ${index + 1} reps`}
+        value={set.reps}
+        onChange={(reps) => onChange({ reps })}
+        max={MAX_REPS}
+      />
+    </SwipeToDelete>
+  )
+}
+
+/**
+ * A row that can be swiped to the left to delete it: a red "trash" area is revealed
+ * behind it, and past DELETE_DISTANCE (or with a fast flick) the row slides out and
+ * `onDelete` runs. Vertical swipes keep scrolling the page. `className` styles the
+ * moving row itself; give it an opaque background so the red area stays hidden.
+ */
+export function SwipeToDelete({
+  canDelete,
+  onDelete,
+  className,
+  children,
+}: {
+  canDelete: boolean
+  onDelete: () => void
+  className: string
+  children: ReactNode
+}) {
   const x = useMotionValue(0)
   // The red area behind the row fades in as the row is pulled left.
   const trashOpacity = useTransform(x, [-DELETE_DISTANCE, -16], [1, 0])
@@ -128,22 +169,9 @@ function SetRow({
         // Rubber band: follows the finger to the left, barely moves to the right.
         dragElastic={{ left: 1, right: 0.05 }}
         onDragEnd={handleDragEnd}
-        className="relative grid touch-pan-y grid-cols-[2.5rem_1fr_1fr] items-center gap-2 rounded-2xl bg-surface px-1"
+        className={`relative touch-pan-y ${className}`}
       >
-        <span className="text-center font-semibold tabular-nums">{index + 1}</span>
-        <NumberCell
-          label={`Set ${index + 1} weight in kg`}
-          value={set.weightKg}
-          onChange={(weightKg) => onChange({ weightKg })}
-          decimals
-          max={MAX_WEIGHT_KG}
-        />
-        <NumberCell
-          label={`Set ${index + 1} reps`}
-          value={set.reps}
-          onChange={(reps) => onChange({ reps })}
-          max={MAX_REPS}
-        />
+        {children}
       </motion.div>
     </div>
   )
