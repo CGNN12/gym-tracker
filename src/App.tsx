@@ -2,6 +2,7 @@ import { Navigate, Route } from 'react-router'
 import { AppLayout } from './components/AppLayout'
 import { ExercisesPage } from './pages/ExercisesPage'
 import { HistoryPage } from './pages/HistoryPage'
+import { LiveWorkoutPage } from './pages/LiveWorkoutPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { WorkoutEditorPage } from './pages/WorkoutEditorPage'
 import { WorkoutsPage } from './pages/WorkoutsPage'
@@ -15,6 +16,8 @@ export const appRoutes = (
   <Route element={<AppLayout />}>
     <Route index element={<Navigate to="/workouts" replace />} />
     <Route path="workouts" element={<WorkoutsPage />} />
+    {/* The workout in progress. A fixed path wins over :workoutId below. */}
+    <Route path="workouts/live" element={<LiveWorkoutPage />} />
     {/* "new" = create a template; a number = edit that template. */}
     <Route path="workouts/:workoutId" element={<WorkoutEditorPage />} />
     <Route path="exercises" element={<ExercisesPage />} />

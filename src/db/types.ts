@@ -62,12 +62,35 @@ export interface Workout {
   updatedAt: number
 }
 
+/** A set inside a session. Values are null until typed; completedAt is null until the set is ticked. */
+export interface SessionSet {
+  /** The template's target for this set, shown as input placeholders. */
+  target: TemplateSet
+  weightKg: number | null
+  reps: number | null
+  /** Reps in reserve: how many more reps were left in the tank (optional). */
+  rir: number | null
+  completedAt: number | null
+}
+
+/** One exercise inside a session. A copy of the template row, so editing the template never changes it. */
+export interface SessionExercise {
+  exerciseId: number
+  sets: SessionSet[]
+  restSec: number
+}
+
 /** A performed workout. Timestamps are epoch ms; finishedAt is null while in progress. */
 export interface Session {
   id?: number
   workoutId: number | null
   /** Snapshot of the template name so history survives template edits/deletes. */
   workoutName: string
+  /**
+   * While in progress: the live workout, saved on every change (so it survives the app
+   * being closed). After Finish: only what was actually done (completed sets).
+   */
+  exercises: SessionExercise[]
   startedAt: number
   finishedAt: number | null
 }
@@ -80,5 +103,6 @@ export interface SetLog {
   setIndex: number
   weightKg: number
   reps: number
+  rir: number | null
   completedAt: number
 }

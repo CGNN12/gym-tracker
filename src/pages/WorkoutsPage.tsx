@@ -1,17 +1,18 @@
-import { ChevronRight, LayoutList, Plus } from '@gravity-ui/icons'
-import { Button, Chip } from '@heroui/react'
+import { LayoutList, PlayFill, Plus } from '@gravity-ui/icons'
+import { AlertDialog, Button, Chip } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
 import { EmptyState } from '../components/EmptyState'
 import { Page } from '../components/Page'
 import { db } from '../db/db'
+import { startSession } from '../db/sessions'
 import type { Exercise, Workout } from '../db/types'
 import { deleteWorkout } from '../db/workouts'
-import { fadeUp, spring, stagger } from '../lib/motion'
+import { fadeUp, pressScale, spring, stagger } from '../lib/motion'
 import { useLongPress } from '../lib/useLongPress'
 
 /** Card enter (staggered, from the list's own `stagger`) and exit (after a delete). */
@@ -32,6 +33,14 @@ export function WorkoutsPage() {
   const workouts = useLiveQuery(async () => (await db.workouts.toArray()).sort((a, b) => a.createdAt - b.createdAt))
   const exercisesById = useLiveQuery(async () => new Map((await db.exercises.toArray()).map((e) => [e.id!, e])))
   const [menu, setMenu] = useState<MenuState | null>(null)
+  // Name of the workout already in progress, when ▶ was tapped on a template (null = closed).
+  const [activeName, setActiveName] = useState<string | null>(null)
+
+  async function start(workout: Workout) {
+    const { session, alreadyActive } = await startSession(workout)
+    if (alreadyActive) setActiveName(session.workoutName)
+    else navigate('/workouts/live')
+  }
 
   const loading = workouts === undefined || exercisesById === undefined
 
@@ -65,6 +74,7 @@ export function WorkoutsPage() {
                   // The long-pressed card hides while its "lifted" copy is shown on top.
                   lifted={menu?.workout.id === w.id}
                   onOpen={() => navigate(`/workouts/${w.id}`)}
+                  onStart={() => start(w)}
                   onLongPress={(rect) => setMenu({ workout: w, rect })}
                 />
               </motion.li>
@@ -87,6 +97,15 @@ export function WorkoutsPage() {
           />
         )}
       </AnimatePresence>
+
+      <WorkoutInProgressDialog
+        name={activeName}
+        onClose={() => setActiveName(null)}
+        onReturn={() => {
+          setActiveName(null)
+          navigate('/workouts/live')
+        }}
+      />
     </Page>
   )
 }
@@ -96,31 +115,68 @@ function WorkoutCard({
   exercisesById,
   lifted,
   onOpen,
+  onStart,
   onLongPress,
 }: {
   workout: Workout
   exercisesById: Map<number, Exercise>
   lifted: boolean
   onOpen: () => void
+  onStart: () => void
   onLongPress: (rect: DOMRect) => void
 }) {
-  const longPress = useLongPress((element) => {
+  const cardRef = useRef<HTMLDivElement>(null)
+  const longPress = useLongPress(() => {
     navigator.vibrate?.(10) // a short tick, where supported (Android Chrome)
-    onLongPress(element.getBoundingClientRect())
+    // Measure the whole card (the wrapper), not only the tappable area inside it.
+    onLongPress(cardRef.current!.getBoundingClientRect())
   })
+  const canStart = workout.exercises.length > 0
 
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      {...longPress}
-      // select-none + no touch callout: holding the card must not select text or open the browser menu.
-      className={`w-full rounded-3xl border border-white/10 bg-surface text-left transition-transform duration-150 select-none [-webkit-touch-callout:none] active:scale-[0.98] ${
+    // Two buttons side by side (a button can't contain another one): the card itself opens
+    // the editor, ▶ starts the workout. The card shrinks when its own area is pressed.
+    <div
+      ref={cardRef}
+      className={`relative rounded-3xl border border-white/10 bg-surface transition-transform duration-150 has-[.card-open:active]:scale-[0.98] ${
         lifted ? 'invisible' : ''
       }`}
     >
-      <WorkoutCardContent workout={workout} exercisesById={exercisesById} />
-    </button>
+      <button
+        type="button"
+        onClick={onOpen}
+        {...longPress}
+        // select-none + no touch callout: holding the card must not select text or open the browser menu.
+        className="card-open w-full rounded-3xl text-left select-none [-webkit-touch-callout:none]"
+      >
+        <WorkoutCardContent workout={workout} exercisesById={exercisesById} />
+      </button>
+      {canStart && (
+        <div className="absolute inset-y-0 right-4 flex items-center">
+          <StartButton name={workout.name} onPress={onStart} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+const startButtonClass =
+  'flex size-12 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-[0_6px_20px_rgba(34,197,94,0.25)]'
+// Nudged right: a triangle's visual centre is left of its box centre.
+const playIcon = <PlayFill aria-hidden className="ml-0.5 size-5" />
+
+/** Green round ▶: starts a workout from this template (green = act). */
+function StartButton({ name, onPress }: { name: string; onPress: () => void }) {
+  return (
+    <motion.button
+      type="button"
+      onClick={onPress}
+      whileTap={{ scale: pressScale - 0.06 }}
+      aria-label={`Start ${name}`}
+      className={startButtonClass}
+    >
+      {playIcon}
+    </motion.button>
   )
 }
 
@@ -131,7 +187,8 @@ function WorkoutCardContent({ workout, exercisesById }: { workout: Workout; exer
   const count = exercises.length
 
   return (
-    <div className="flex items-center gap-3 p-4">
+    // Right padding leaves room for the ▶ button, which sits on top of the card.
+    <div className={`flex items-center gap-3 p-4 ${workout.exercises.length > 0 ? 'pr-20' : ''}`}>
       <div className="min-w-0 flex-1">
         <div className="truncate text-lg font-semibold">{workout.name}</div>
         <div className="mt-0.5 text-sm text-muted">
@@ -147,7 +204,6 @@ function WorkoutCardContent({ workout, exercisesById }: { workout: Workout; exer
           </div>
         )}
       </div>
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />
     </div>
   )
 }
@@ -199,8 +255,14 @@ function CardMenu({
         exit={{ y: 0, scale: 1, opacity: 0, transition: { ...spring.smooth, opacity: { duration: 0.15, delay: 0.1 } } }}
         className="absolute"
       >
-        <div className="rounded-3xl border border-white/10 bg-surface-secondary shadow-[0_16px_48px_rgba(0,0,0,0.8)]">
+        <div className="relative rounded-3xl border border-white/10 bg-surface-secondary shadow-[0_16px_48px_rgba(0,0,0,0.8)]">
           <WorkoutCardContent workout={workout} exercisesById={exercisesById} />
+          {/* The ▶ is only drawn here (the copy is not interactive), so the card looks the same. */}
+          {workout.exercises.length > 0 && (
+            <div aria-hidden className="absolute inset-y-0 right-4 flex items-center">
+              <span className={startButtonClass}>{playIcon}</span>
+            </div>
+          )}
         </div>
         <motion.div
           initial={{ opacity: 0, y: -12, scale: 0.95 }}
@@ -213,5 +275,47 @@ function CardMenu({
       </motion.div>
     </div>,
     document.body,
+  )
+}
+
+/**
+ * Shown when ▶ is tapped while another workout is still in progress: only one runs at a
+ * time, so offer to go back to it.
+ */
+function WorkoutInProgressDialog({
+  name,
+  onClose,
+  onReturn,
+}: {
+  name: string | null
+  onClose: () => void
+  onReturn: () => void
+}) {
+  // Keep the name while the dialog animates out (name turns null on close).
+  const [shown, setShown] = useState(name)
+  if (name != null && name !== shown) setShown(name)
+
+  return (
+    // Opaque (not "blur") backdrop: blurring the whole page is expensive on phones.
+    <AlertDialog.Backdrop variant="opaque" isOpen={name != null} onOpenChange={(open) => !open && onClose()}>
+      <AlertDialog.Container placement="center">
+        <AlertDialog.Dialog>
+          <AlertDialog.Header>
+            <AlertDialog.Heading>Workout in progress</AlertDialog.Heading>
+          </AlertDialog.Header>
+          <AlertDialog.Body>
+            <p>
+              <strong>{shown}</strong> is still running. Finish or cancel it before starting another one.
+            </p>
+          </AlertDialog.Body>
+          <AlertDialog.Footer>
+            <Button variant="secondary" onPress={onClose}>
+              Close
+            </Button>
+            <Button onPress={onReturn}>Return to workout</Button>
+          </AlertDialog.Footer>
+        </AlertDialog.Dialog>
+      </AlertDialog.Container>
+    </AlertDialog.Backdrop>
   )
 }
