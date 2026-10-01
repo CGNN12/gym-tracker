@@ -5,6 +5,7 @@ import { HistoryPage } from './pages/HistoryPage'
 import { LiveWorkoutPage } from './pages/LiveWorkoutPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { WorkoutEditorPage } from './pages/WorkoutEditorPage'
+import { WorkoutSummaryPage } from './pages/WorkoutSummaryPage'
 import { WorkoutsPage } from './pages/WorkoutsPage'
 
 /**
@@ -18,6 +19,8 @@ export const appRoutes = (
     <Route path="workouts" element={<WorkoutsPage />} />
     {/* The workout in progress. A fixed path wins over :workoutId below. */}
     <Route path="workouts/live" element={<LiveWorkoutPage />} />
+    {/* Shown after Finish (replaces the workout screen in the history). */}
+    <Route path="workouts/summary/:sessionId" element={<WorkoutSummaryPage />} />
     {/* "new" = create a template; a number = edit that template. */}
     <Route path="workouts/:workoutId" element={<WorkoutEditorPage />} />
     <Route path="exercises" element={<ExercisesPage />} />
