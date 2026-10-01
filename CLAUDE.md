@@ -93,6 +93,7 @@ src/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
     format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12"
     useNow.ts            her saniye güncellenen Date.now() (canlı sayaçlar için)
+    useWakeLock.ts       ekranı açık tutar (Screen Wake Lock; sadece HTTPS/localhost'ta çalışır)
     useKeyboardOpen.ts   bir yazı alanı odaktayken true (≈ ekran klavyesi açık)
     exerciseList.ts      egzersiz arama/filtre/gruplama + useWarmUp() (Egzersizler sayfası ve seçici panel ortak kullanır)
     useLongPress.ts      basılı tutma algılama (kaydırınca iptal, sonraki tıklamayı yutar, tetiklenince sayfa kaymasını durdurur, sürükleme için ilk olayı verir)
@@ -104,6 +105,8 @@ src/
     EmptyState.tsx       ikon + başlık + açıklamalı boş durum
     ChipPicker.tsx       kayan göstergeli tek seçimli chip'ler; tone 'accent' | 'rest'; value null olabilir
     RestTimePicker.tsx   büyük mavi m:ss göstergesi, ±15 sn yuvarlak butonlar, hazır süre chip'leri (0–600 sn)
+    RestSheet.tsx        RestPill (mavi mola hapı) + RestSheet (RestTimePicker'lı alt panel); düzenleyici ve antrenman ortak kullanır
+    RestCapsule.tsx      antrenmandaki mola geri sayımı: altta yüzen kapsül, eriyen dolgu, dokununca −30/Skip/+30, "Rest over"
     ExerciseFormSheet.tsx HeroUI Drawer tabanlı alt panel: egzersiz ekleme/düzenleme
     ExercisePickerSheet.tsx şablona egzersiz seçme paneli (arama, filtre, çoklu seçim)
     SetList.tsx          şablondaki setler: SET | KG | REPS satırları, sola kaydırarak silme, "Add set"; NumberCell'i de dışa açar
@@ -112,7 +115,7 @@ src/
     ConfirmDeleteButton.tsx iki dokunuşlu silme butonu (iconWhenArmed: sabit genişlik, çöp ikonu)
   pages/
     WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), ▶ ile antrenman başlatma, basılı tutunca silme menüsü
-    LiveWorkoutPage.tsx  /workouts/live: devam eden antrenman, yüzen üst kapsül (süre + Finish), eksik set uyarısı, en altta Cancel
+    LiveWorkoutPage.tsx  /workouts/live: devam eden antrenman, yüzen üst kapsül (süre + Finish), mola (+ klavye açıkken başlıkta mini sayaç), Wake Lock, eksik set uyarısı, en altta Cancel
     WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
     HistoryPage.tsx      yer tutucu
@@ -130,13 +133,14 @@ wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = 
 ```
 Exercise  { id, name, muscleGroup, equipment, defaultRestSec, isCustom }
 Workout   { id, name, exercises: [{ exerciseId, sets: [{ weightKg, reps }], restSec }], createdAt, updatedAt }   // şablon, ör. "Push"
-Session   { id, workoutId | null, workoutName, exercises: [{ exerciseId, sets: [{ target, weightKg, reps, rir, completedAt }], restSec }], startedAt, finishedAt | null }   // yapılmış bir antrenman
+Session   { id, workoutId | null, workoutName, exercises: [{ exerciseId, sets: [{ target, weightKg, reps, rir, completedAt }], restSec }], rest?: { exerciseId, endsAt, durationSec } | null, startedAt, finishedAt | null }   // yapılmış bir antrenman
 SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, rir, completedAt }
 ```
 
 - **Şablonlar ile yapılmış antrenmanlar ayrıdır.** Bir `Workout`'u düzenlemek ya da silmek geçmişi asla değiştirmemeli.
 - `Session.workoutName`, geçmiş için şablon adının bir **anlık kopyasıdır (snapshot)**.
 - `Session.exercises`: antrenman sürerken canlı durum (her değişiklikte kaydedilir, uygulama kapanınca kaybolmaz); Finish'ten sonra sadece tamamlanan setler. Bu alan indekslenmediği için şema versiyonu gerekmedi.
+- `Session.rest`: çalışan mola geri sayımı. Kalan süre her zaman `endsAt - Date.now()`; ±30 `endsAt` ve `durationSec`'i birlikte kaydırır. Uygulama kapalıyken biten mola açılışta sessizce düşürülür.
 - `SetLog`'lar sadece **Finish anında** yazılır (`setIndex` egzersiz başına 0, 1, 2…). Cancel iz bırakmaz; "Previous" sadece bitmiş antrenmanlardan okunur.
 - `WorkoutExercise.restSec` şablondaki her egzersiz satırına özeldir. `Exercise.defaultRestSec` sadece başlangıç değeridir.
 - `WorkoutExercise.sets` her set için hedef değerleri tutar (`TemplateSet`). `null` = hedef yok (boş bırakılmış). Set sayısı = dizinin uzunluğu.

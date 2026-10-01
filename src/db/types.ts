@@ -80,6 +80,16 @@ export interface SessionExercise {
   restSec: number
 }
 
+/** The rest countdown running during a workout. */
+export interface RestTimer {
+  /** The exercise whose set started the rest. */
+  exerciseId: number
+  /** When the rest ends (epoch ms). The remaining time is always endsAt - now. */
+  endsAt: number
+  /** Full length in seconds, for the draining progress (grows/shrinks with ±30). */
+  durationSec: number
+}
+
 /** A performed workout. Timestamps are epoch ms; finishedAt is null while in progress. */
 export interface Session {
   id?: number
@@ -91,6 +101,8 @@ export interface Session {
    * being closed). After Finish: only what was actually done (completed sets).
    */
   exercises: SessionExercise[]
+  /** The rest countdown, while one is running (null/missing = none). */
+  rest?: RestTimer | null
   startedAt: number
   finishedAt: number | null
 }

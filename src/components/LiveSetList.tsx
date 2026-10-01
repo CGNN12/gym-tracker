@@ -17,7 +17,7 @@ interface LiveSetListProps {
   /** Last time's sets of this exercise, in order (empty if never done). */
   previous: SetLog[]
   onSetChange: (exerciseId: number, index: number, patch: Partial<SessionSet>) => void
-  onToggleSet: (exerciseId: number, index: number) => void
+  onToggleSet: (exerciseId: number, index: number, completing: boolean) => void
 }
 
 /**
@@ -50,7 +50,7 @@ export const LiveSetList = memo(function LiveSetList({
             set={set}
             previous={previous[i]}
             onChange={(patch) => onSetChange(exerciseId, i, patch)}
-            onToggle={() => onToggleSet(exerciseId, i)}
+            onToggle={() => onToggleSet(exerciseId, i, set.completedAt == null)}
           />
         ))}
       </ul>
