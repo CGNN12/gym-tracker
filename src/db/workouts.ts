@@ -1,3 +1,4 @@
+import { sync } from '../sync/sync'
 import { db } from './db'
 import type { TemplateSet, Workout, WorkoutExercise } from './types'
 
@@ -28,10 +29,12 @@ export async function saveWorkout(id: number | undefined, name: string, exercise
   const now = Date.now()
   if (id != null) {
     await db.workouts.update(id, { name, exercises, updatedAt: now })
-    return id
+  } else {
+    // `++id` tables always return the generated key; the type just can't express that.
+    id = (await db.workouts.add({ name, exercises, createdAt: now, updatedAt: now } satisfies Workout))!
   }
-  // `++id` tables always return the generated key; the type just can't express that.
-  return (await db.workouts.add({ name, exercises, createdAt: now, updatedAt: now } satisfies Workout))!
+  void sync()
+  return id
 }
 
 /**
