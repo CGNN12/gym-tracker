@@ -49,15 +49,18 @@ export async function createBackup(): Promise<Backup> {
       db.sessions.filter((s) => s.finishedAt !== null).toArray(),
       db.setLogs.toArray(),
     ])
-    return {
-      app: APP_ID,
-      format: FORMAT,
-      schemaVersion: db.verno,
-      exportedAt: Date.now(),
-      data: { exercises, workouts, sessions, setLogs },
-    }
+    return backupOf({ exercises, workouts, sessions, setLogs })
   })
 }
+
+/** Wraps data in the backup layout (also used for the cloud copy downloaded on a fresh install). */
+export const backupOf = (data: Backup['data']): Backup => ({
+  app: APP_ID,
+  format: FORMAT,
+  schemaVersion: db.verno,
+  exportedAt: Date.now(),
+  data,
+})
 
 /**
  * How the backup file is labelled. The content is the same JSON either way:
@@ -174,6 +177,9 @@ const isExerciseRow = (e: unknown, setOk: (s: Row) => boolean) =>
 
 const isTemplateSet = (s: Row) =>
   isNumOrNull(s.weightKg) && isNumOrNull(s.reps) && isNumOrMissing(s.durationSec)
+
+/** A template has every field the app needs (used for templates the coach edited in the cloud). */
+export const isValidWorkout = (w: unknown): w is Workout => isObject(w) && isId(w.id) && isWorkout(w)
 
 const isWorkout = (r: Row) =>
   typeof r.name === 'string' &&
