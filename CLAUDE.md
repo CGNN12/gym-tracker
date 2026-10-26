@@ -1,6 +1,6 @@
 # CLAUDE.md — Gym Tracker
 
-Kişisel, **offline-first** bir **vücut geliştirme antrenman takip uygulaması**. **Android** için yüklenebilir bir **PWA** olarak geliştiriliyor ve tek bir kişi (repo sahibi) tarafından kullanılıyor. **Backend yok**: bütün veriler telefonda, IndexedDB'de duruyor.
+Kişisel, **offline-first** bir **vücut geliştirme antrenman takip uygulaması**. **Android** için yüklenebilir bir **PWA** olarak geliştiriliyor ve tek bir kişi (repo sahibi) tarafından kullanılıyor. Veriler telefonda, IndexedDB'de duruyor ve **asıl kaynak telefon**. Giriş yapılmışsa bir kopyası Supabase'e senkronize edilir (bkz. §5 Senkronizasyon).
 
 - Repo: `CGNN12/gym-tracker` (private). Canlı site: https://gym-tracker.cagannergis.workers.dev (`main`'den otomatik deploy edilir).
 - Uygulama dili **İngilizce**: arayüz metinleri, egzersiz adları, kod, isimlendirmeler ve kod içi yorumlar.
@@ -49,7 +49,8 @@ Kullanıcı her PR'ı kendisi review edip merge eden bir **junior developer**. B
 | UI kütüphanesi | **HeroUI v3** (`@heroui/react`, `@heroui/styles`) | NextUI'ın yeni adı HeroUI. **v3, v2'den çok farklı** (bkz. §8). Provider gerekmez |
 | Stil | Tailwind CSS v4 (`@tailwindcss/vite`) | Renk değişkenleri HeroUI'den gelir, `src/theme.css`'te ezilir |
 | Animasyon | **Motion** (`motion`, import yolu `motion/react`) | Ortak ayarlar `src/lib/motion.ts`'te |
-| Veri | Dexie 4 (IndexedDB) + `dexie-react-hooks` (`useLiveQuery`) | Offline-first, sunucu yok |
+| Veri | Dexie 4 (IndexedDB) + `dexie-react-hooks` (`useLiveQuery`) | Offline-first, asıl kaynak |
+| Bulut kopyası | Supabase (`@supabase/supabase-js`), e-posta + şifre girişi | Şema ve RLS `supabase/migrations/`'ta. URL ve publishable key kodda (herkese açık, RLS korur) |
 | Yönlendirme | React Router 7. Import yolu **`react-router`** (`react-router-dom` değil) | `BrowserRouter` `main.tsx`'te |
 | İkonlar | `@gravity-ui/icons` | HeroUI dokümanlarının kullandığı set. Bir ismin var olup olmadığını kontrol et: `ls node_modules/@gravity-ui/icons/<İsim>.js` (ör. `Dumbbell` yok) |
 | PWA | `vite-plugin-pwa` (autoUpdate service worker, manifest) + `@vite-pwa/assets-generator` | İkonlar `public/favicon.svg`'den üretilir |
@@ -90,6 +91,9 @@ src/
     backup.ts            yedekleme: createBackup (bütün DB tek JSON, devam eden antrenman hariç), parseBackup (doğrulama, okunur hata mesajları, eski şema yedeklerini yükseltir), restoreBackup (her şeyi tek transaction'da değiştirir; antrenman sürerken reddeder)
     db.ts                Dexie şeması v1 + v2 (sadece veri yükseltmesi: hazır Plank → süre egzersizi, upgradeExerciseToV2), ilk açılışta seed, requestPersistentStorage()
     seedExercises.ts     varsayılan mola süreleriyle 105 İngilizce egzersiz (Plank `tracking: 'time'`)
+  sync/
+    supabase.ts          Supabase client (URL + publishable key, oturum localStorage'da hatırlanır)
+    sync.ts              sync() (tek seferde bir tane; sürerken istenirse bir tur daha), initSync() (açılış, giriş, online), signIn/signOut, useSyncState(), requestFullSync()
   lib/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
     format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatSetResult → "60 kg × 8" / süre setinde "1:00", formatMinutes(ms) → "48 min", formatNumber → "2,040", formatDaysAgo → "today" / "yesterday" / "3 days ago"
@@ -98,7 +102,7 @@ src/
     workoutText.ts       workoutText (biten antrenman → düz metin: başlık, tarih·saat·süre, özet, egzersiz başına setler; W ve RIR dahil), copyText (Clipboard API, http'de execCommand yedeği)
     useNow.ts            her saniye güncellenen Date.now() (canlı sayaçlar için)
     useWakeLock.ts       enabled iken ekranı açık tutar (Screen Wake Lock; sadece HTTPS/localhost'ta çalışır)
-    useKeyboardOpen.ts   bir yazı alanı odaktayken true (≈ ekran klavyesi açık)
+    useKeyboardOpen.ts   ekran klavyesi açıkken true: odakla hemen açık sayılır, sonra sayfa yüksekliği karar verir (klavye geri tuşuyla kapanıp imleç alanda kalsa da false)
     exerciseList.ts      egzersiz arama/filtre/gruplama + useWarmUp() (Egzersizler sayfası ve seçici panel ortak kullanır)
     useLongPress.ts      basılı tutma algılama (kaydırınca iptal, sonraki tıklamayı yutar, tetiklenince sayfa kaymasını durdurur, sürükleme için ilk olayı verir)
   components/
@@ -130,7 +134,7 @@ src/
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
     HistoryPage.tsx      biten antrenmanlar: en yeni üstte, aylara göre gruplu kartlar (ad, tarih, süre · set · hacim; egzersiz adları yok), basılı tutunca silme, FIRST_PAINT_ROWS kalıbı
     HistoryDetailPage.tsx /history/:sessionId: tarih + saat, sağda kopyala butonu (metin olarak panoya, ✓ geri bildirimi), StatTiles, açılır egzersiz satırları (salt okunur)
-    SettingsPage.tsx     sadece yedekleme: tek kart + Backup | Restore seçici (kayan yeşil gösterge; kart sabit, iki taraf aynı grid hücresinde, sadece metin/buton değişir). Download (+ destekleniyorsa Share), "Last backup" (localStorage), dosya seç → içerik önizlemesi → iki dokunuşlu "Replace all data"
+    SettingsPage.tsx     "Cloud sync" kartı (giriş formu ya da hesap + ince kırmızı Sign out badge'i, "Last synced", Sync now, hata satırı) + yedekleme: tek kart + Backup | Restore seçici (kayan yeşil gösterge; kart sabit, iki taraf aynı grid hücresinde, sadece metin/buton değişir). Download (+ destekleniyorsa Share), "Last backup" (localStorage), dosya seç → içerik önizlemesi → iki dokunuşlu "Replace all data"
 .github/workflows/ci.yml PR'larda ve main'de CI (lint + build); main'e push'ta CD (deploy)
 wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = single-page-application
 ```
@@ -172,6 +176,7 @@ SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, durationSec?, r
 - **Hazır ve özel egzersizler:** Hazır egzersizler `isCustom: false` ile gelir ve silinemez, sadece düzenlenebilir. Kullanıcının eklediği egzersizlerde `isCustom: true` olur.
 - Aynı isimli egzersizler büyük/küçük harfe bakılmadan reddedilir (bkz. `ExerciseFormSheet`).
 - **Yedekleme:** Dosya `{ app: 'gym-tracker', format, schemaVersion, exportedAt, data: { exercises, workouts, sessions, setLogs } }`, id'ler dahil (session ve SetLog'lar id'lere bağlı). Import sadece **"her şeyi değiştir"** (birleştirme yok, kullanıcı kararı). `schemaVersion > db.verno` olan yedek reddedilir. **Share `.txt` dosyası paylaşır** (içerik yine JSON): Chrome sadece sabit bir dosya türü listesini paylaşır, `.json` listede yok ve `canShare()` türü kontrol etmez, `share()` `NotAllowedError` ile reddeder. Download `.json` kalır; Restore ikisini de kabul eder (içeriğe bakar). Her yeni şema versiyonunda `parseBackup` eski yedekleri de yükseltmeli (`upgrade()`; v1 → v2 için `upgradeExerciseToV2`).
+- **Senkronizasyon (`src/sync/sync.ts`):** Telefon asıl kaynak; her sync bulutu cihaza eşitler (upsert + cihazda olmayan uzak satırları silme). Devam eden antrenman gönderilmez (`createBackup` ile aynı anlık görüntü). Bitmiş antrenmanlar ve SetLog'lar değişmediği için sadece bulutta olmayan id'ler gönderilir; yedekten geri yüklemeden sonra `requestFullSync()` hepsini yeniden gönderir. **Koruma:** Cihazda şablon ve geçmiş yoksa ama bulutta varsa aynalama yapılmaz (yeni kurulum bulutu silmesin). Tetikleyiciler: açılış, giriş, `online`, `finishSession`, `saveWorkout`, Sync now. Çevrimdışı ya da giriş yoksa sessizce atlanır; hata sadece Ayarlar kartında görünür. Supabase satırları snake_case (`Workout.order` → `sort_order`), eksik isteğe bağlı alanlar `null`.
 - Bileşenlerde veri okumak için `useLiveQuery` kullan. Veri değişince otomatik güncellenir. `undefined` dönmesi "hâlâ yükleniyor" demektir.
 
 ---

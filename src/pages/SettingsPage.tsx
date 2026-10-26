@@ -1,8 +1,15 @@
-import { ArrowDownToLine, ArrowShapeTurnUpRight, CircleCheck, FileArrowUp, TriangleExclamation } from '@gravity-ui/icons'
-import { Button } from '@heroui/react'
+import {
+  ArrowDownToLine,
+  ArrowShapeTurnUpRight,
+  ArrowsRotateRight,
+  CircleCheck,
+  FileArrowUp,
+  TriangleExclamation,
+} from '@gravity-ui/icons'
+import { Button, Input, Label, TextField } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion } from 'motion/react'
-import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
 import { Page } from '../components/Page'
 import {
@@ -18,6 +25,7 @@ import {
 import { getActiveSession } from '../db/sessions'
 import { formatDaysAgo, formatNumber } from '../lib/format'
 import { fadeUp, pressScale, spring } from '../lib/motion'
+import { requestFullSync, signIn, signOut, sync, useSyncState } from '../sync/sync'
 
 /** When the last backup was exported, per device. Only a reminder, so browser storage is enough. */
 const LAST_BACKUP_KEY = 'gym-tracker:lastBackupAt'
@@ -71,9 +79,9 @@ type Picked =
   | { kind: 'restored'; summary: BackupSummary }
 
 /**
- * Settings: backup only (for now). All data lives on this phone, so exporting a file
- * now and then is the only protection against losing it (new phone, cleared site data).
- * One card with a Backup / Restore switch; the card stays put, only its contents change.
+ * Settings: cloud sync (sign-in) and backup files. The data lives on this phone; the
+ * cloud copy is for the coach agent to read, the backup file for keeping it safe.
+ * The backup card has a Backup / Restore switch; the card stays put, only its contents change.
  */
 export function SettingsPage() {
   const hasActiveWorkout = useLiveQuery(async () => !!(await getActiveSession()))
@@ -140,6 +148,9 @@ export function SettingsPage() {
     setRestoring(true)
     try {
       await restoreBackup(backup)
+      // The cloud now gets the restored data, ids reused or not.
+      requestFullSync()
+      void sync()
       setPicked({ kind: 'restored', summary: summarize(backup) })
       navigator.vibrate?.([15, 60, 15])
     } catch (err) {
@@ -151,6 +162,8 @@ export function SettingsPage() {
 
   return (
     <Page title="Settings">
+      <AccountSection />
+
       <motion.section variants={fadeUp} className="flex flex-col gap-3">
         <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">Data</h2>
         <div className="flex flex-col gap-4 rounded-3xl bg-surface p-5">
@@ -161,7 +174,7 @@ export function SettingsPage() {
           <div className="grid">
             <Pane id="backup" mode={mode}>
               <p className="text-muted">
-                Your data lives only on this phone. Save a backup now and then and keep it somewhere safe, like Google
+                Your data lives on this phone. Save a backup now and then and keep it somewhere safe, like Google
                 Drive.
               </p>
               <p className="text-sm">
@@ -249,6 +262,119 @@ export function SettingsPage() {
     </Page>
   )
 }
+
+/**
+ * Cloud sync: a sign-in form, or (signed in) the account, when it last synced, Sync now
+ * and Sign out. There's no sign-up: the only account was made in the Supabase dashboard.
+ */
+function AccountSection() {
+  const { email, lastSyncedAt, syncing, error } = useSyncState()
+  const [form, setForm] = useState({ email: '', password: '' })
+  const [signingIn, setSigningIn] = useState(false)
+  const [signInError, setSignInError] = useState<string | null>(null)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setSigningIn(true)
+    setSignInError(null)
+    const message = await signIn(form.email, form.password)
+    setSigningIn(false)
+    if (message) setSignInError(message)
+    else setForm({ email: '', password: '' })
+  }
+
+  return (
+    <motion.section variants={fadeUp} className="flex flex-col gap-3">
+      <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">Cloud sync</h2>
+      <div className="rounded-3xl bg-surface p-5">
+        {/* undefined = the saved sign-in isn't read yet (only for a moment after the app opens). */}
+        <AnimatePresence initial={false} mode="wait">
+          {email === null && (
+            <motion.form
+              key="signed-out"
+              {...swap}
+              onSubmit={submit}
+              className="flex flex-col gap-4"
+            >
+              <p className="text-muted">Sign in to keep a copy of your workouts in the cloud.</p>
+              <TextField
+                type="email"
+                autoComplete="email"
+                value={form.email}
+                onChange={(v) => setForm((f) => ({ ...f, email: v }))}
+              >
+                <Label>Email</Label>
+                <Input />
+              </TextField>
+              <TextField
+                type="password"
+                autoComplete="current-password"
+                value={form.password}
+                onChange={(v) => setForm((f) => ({ ...f, password: v }))}
+              >
+                <Label>Password</Label>
+                <Input />
+              </TextField>
+              <Button type="submit" className="w-full" isDisabled={signingIn || !form.email || !form.password}>
+                {signingIn ? 'Signing in…' : 'Sign in'}
+              </Button>
+              <AnimatePresence initial={false}>
+                {signInError && (
+                  <Reveal key="sign-in-error">
+                    <Notice tone="danger">{signInError}</Notice>
+                  </Reveal>
+                )}
+              </AnimatePresence>
+            </motion.form>
+          )}
+          {email && (
+            <motion.div key="signed-in" {...swap} className="flex flex-col gap-3">
+              <div className="flex items-center gap-3">
+                <p className="min-w-0 flex-1 truncate">
+                  <span className="text-muted">Signed in as </span>
+                  <span className="font-semibold">{email}</span>
+                </p>
+                {/* A thin red badge rather than a full button: rarely needed, and it shouldn't compete with Sync now. */}
+                <motion.button
+                  type="button"
+                  onClick={() => void signOut()}
+                  whileTap={{ scale: pressScale }}
+                  className="shrink-0 rounded-full border border-danger px-3 py-1 text-xs font-semibold text-danger-soft-foreground"
+                >
+                  Sign out
+                </motion.button>
+              </div>
+              <p className="text-sm">
+                <span className="text-muted">Last synced: </span>
+                <span className="font-semibold">
+                  {syncing ? 'syncing…' : lastSyncedAt ? `${formatDaysAgo(lastSyncedAt)} · ${formatTime(lastSyncedAt)}` : 'never'}
+                </span>
+              </p>
+              <AnimatePresence initial={false}>
+                {error && !syncing && (
+                  <Reveal key="sync-error">
+                    <Notice tone="danger">{error}</Notice>
+                  </Reveal>
+                )}
+              </AnimatePresence>
+              <Button variant="secondary" className="w-full" isDisabled={syncing} onPress={() => void sync()}>
+                <ArrowsRotateRight aria-hidden className={syncing ? 'animate-spin' : undefined} />
+                Sync now
+              </Button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </motion.section>
+  )
+}
+
+/** Signed out ↔ signed in: the old side fades out, then the new one fades up. */
+const swap = {
+  initial: { opacity: 0, y: 8 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, transition: { duration: 0.12 } },
+} as const
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'backup', label: 'Backup' },
@@ -356,10 +482,10 @@ function Notice({ tone, children }: { tone: 'success' | 'danger'; children: Reac
   )
 }
 
+const formatTime = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+
 const formatDate = (at: number) =>
-  `${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${new Date(
-    at,
-  ).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+  `${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${formatTime(at)}`
 
 const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? '' : 's'}`
 

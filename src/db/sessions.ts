@@ -1,4 +1,5 @@
 import Dexie from 'dexie'
+import { sync } from '../sync/sync'
 import { db } from './db'
 import type { RestTimer, Session, SessionExercise, SessionSet, SetLog, Workout } from './types'
 
@@ -95,6 +96,7 @@ export async function finishSession(id: number, exercises: SessionExercise[]): P
     await db.setLogs.bulkAdd(logs)
     await db.sessions.update(id, { exercises: done, rest: null, finishedAt: Date.now() })
   })
+  void sync()
 }
 
 /**
