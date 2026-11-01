@@ -114,7 +114,9 @@ src/
     EmptyState.tsx       ikon + başlık + açıklamalı boş durum
     ChipPicker.tsx       kayan göstergeli tek seçimli chip'ler; tone 'accent' | 'rest'; value null olabilir
     RestTimePicker.tsx   büyük mavi m:ss göstergesi, ±15 sn yuvarlak butonlar, hazır süre chip'leri (0–600 sn)
-    RestSheet.tsx        RestPill (mavi mola hapı) + RestSheet (RestTimePicker'lı alt panel); düzenleyici ve antrenman ortak kullanır
+    MorphSheet.tsx       MorphButton + MorphSheet: butondan `layoutId` ile büyüyen, Done'la ya da arka plana dokununca butona geri küçülen yüzen kart (opak arka plan, sürükleyerek kapatma yok); not ve mola panelleri ortak kullanır
+    RestSheet.tsx        RestPill (mavi mola hapı) + RestSheet (haptan büyüyen RestTimePicker'lı kart, MorphSheet); düzenleyici ve antrenman ortak kullanır
+    NoteSheet.tsx        NoteButton (sarı daire) + NoteSheet (daireden büyüyen not kartı, MorphSheet; yazarken gecikmeli kaydeder, 50 kelime sınırı)
     RestCapsule.tsx      antrenmandaki mola geri sayımı: altta yüzen kapsül, eriyen dolgu, dokununca −30/Skip/+30, "Rest over"
     ExerciseFormSheet.tsx HeroUI Drawer tabanlı alt panel: egzersiz ekleme/düzenleme (Track: Weight & reps | Time)
     ExercisePickerSheet.tsx şablona egzersiz seçme paneli (arama, filtre, çoklu seçim)
@@ -240,7 +242,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Antrenman kartları çerçeveli:** Workouts listesindeki kartlarda (ve basılı tutunca kalkan kopyasında) alt menüdekiyle aynı ince beyaz çerçeve var (`border border-white/10`). Egzersiz kartlarından daha "ağır" görünsünler diye.
 - **Chip'ler:** Mobilde kısa seçenek listeleri için açılır liste yerine chip kullanılıyor (kas grubu, ekipman).
 - **Silme:** Geri alınamayan işlemler iki dokunuş ister ("Delete" → "Tap again to delete"). Küçük butonlarda genişlik sabit kalır, ikinci durumda çöp ikonu gösterilir.
-- **Şablon düzenleyici:** Save sayfada kalır ("Saved" gösterir). Şablon silme listede karta basılı tutarak yapılır, düzenleyicide Delete yok. Kaydedilmemiş değişiklikle çıkarken ortada bir `AlertDialog` sorar. Setler sola kaydırılarak silinir (satırda "×" yok). Kapalı egzersiz kartında: ad, ekipman, set sayısı ve mavi mola hapı (kg/tekrar yok). Mola hapı küçük bir alt panelde `RestTimePicker` açar. Egzersizler, kart başlığına basılı tutup sürükleyerek sıralanır. Sürükleme başlarken açık kart kapanır.
+- **Şablon düzenleyici:** Save sayfada kalır ("Saved" gösterir). Şablon silme listede karta basılı tutarak yapılır, düzenleyicide Delete yok. Kaydedilmemiş değişiklikle çıkarken ortada bir `AlertDialog` sorar. Setler sola kaydırılarak silinir (satırda "×" yok). Kapalı egzersiz kartında: ad, ekipman, set sayısı ve mavi mola hapı (kg/tekrar yok). Mola hapı büyüyerek `RestTimePicker`'lı bir karta dönüşür (`MorphSheet`). Egzersizler, kart başlığına basılı tutup sürükleyerek sıralanır. Sürükleme başlarken açık kart kapanır.
 - **Otomatik odak yok:** Bir panel açılınca inputlara otomatik odak verilmez, çünkü klavyeyi açıyor.
 
 **Performans kuralları (Egzersizler sayfasında zor yoldan öğrenildi):**
@@ -257,6 +259,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
   - `viewport-fit=cover`: safe-area boşlukları için
   - `interactive-widget=resizes-content`: klavye açılınca sayfa yüksekliği küçülür, böylece alt paneller klavyenin üstüne oturur ve kaydırılabilir kalır
 - **Alt paneller:** **HeroUI `Drawer`** kullanılıyor (tutamak, sürükleyerek kapatma, kaydırılabilir gövde). Bkz. `ExerciseFormSheet.tsx`. Gövde içeriği kayar; sürükleme tutamaktan, başlıktan ve alt kısımdan çalışır.
+- **Butondan açılan küçük paneller (not, mola):** Drawer değil, `MorphSheet`. Buton `layoutId` ile ekranın kenarlarına değmeyen yüzen bir karta büyür, içerik büyüme sırasında soluklaşarak belirir; Done ya da arka plana dokunma kartı butona geri küçültür. Butonlar 32px yüksek, köşe 16px (daire/hap) → 28px. Sayfa her açılışa ayrı `key` verir (kapanırken tekrar açılırsa yeni kart başlar) ve kartı `AnimatePresence` içinde çizer.
 
 ---
 

@@ -1,20 +1,33 @@
 import { Stopwatch } from '@gravity-ui/icons'
-import { Button, Drawer } from '@heroui/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
 import { formatDuration } from '../lib/format'
-import { pressScale, spring } from '../lib/motion'
+import { spring } from '../lib/motion'
+import { MorphButton, MorphSheet } from './MorphSheet'
 import { RestTimePicker } from './RestTimePicker'
 
-/** Blue pill with an exercise's rest time (blue = rest/time, see theme.css). The digits roll on change. */
-export function RestPill({ restSec, onPress }: { restSec: number; onPress: () => void }) {
+/**
+ * Blue pill with an exercise's rest time (blue = rest/time, see theme.css). The digits roll on change.
+ * Shares its `layoutId` with RestSheet, which grows out of it.
+ */
+export function RestPill({
+  layoutId,
+  restSec,
+  hidden,
+  onPress,
+}: {
+  layoutId: string
+  restSec: number
+  /** true while its sheet is open. */
+  hidden: boolean
+  onPress: () => void
+}) {
   return (
-    <motion.button
-      type="button"
-      onClick={onPress}
-      whileTap={{ scale: pressScale }}
-      aria-label={`Rest time ${formatDuration(restSec)}. Change`}
-      className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-rest-soft px-3 text-sm font-semibold text-rest-soft-foreground ring-1 ring-rest ring-inset"
+    <MorphButton
+      layoutId={layoutId}
+      hidden={hidden}
+      onPress={onPress}
+      label={`Rest time ${formatDuration(restSec)}. Change`}
+      className="flex h-8 items-center gap-1.5 bg-rest-soft px-3 text-sm font-semibold text-rest-soft-foreground ring-1 ring-rest ring-inset"
     >
       <Stopwatch aria-hidden className="size-4" />
       <span className="relative overflow-hidden tabular-nums">
@@ -31,45 +44,47 @@ export function RestPill({ restSec, onPress }: { restSec: number; onPress: () =>
           </motion.span>
         </AnimatePresence>
       </span>
-    </motion.button>
+    </MorphButton>
   )
 }
 
 /**
- * Bottom sheet with the full rest-time picker for one exercise. Changes apply immediately.
- * Open while `target` is set; `target` turns undefined to close.
+ * Floating card with the full rest-time picker for one exercise, growing out of its RestPill
+ * (see MorphSheet). Changes apply immediately; while shrinking back, the card shows the
+ * pill with the new time. Wrap it in <AnimatePresence>.
  */
 export function RestSheet({
-  target,
+  layoutId,
+  exerciseName,
+  restSec,
   onChange,
   onClose,
 }: {
-  target: { exerciseName: string; restSec: number } | undefined
+  /** Same as the RestPill it grows out of. */
+  layoutId: string
+  exerciseName: string
+  restSec: number
   onChange: (restSec: number) => void
   onClose: () => void
 }) {
-  // Keep showing the last exercise while the sheet slides out (target turns undefined on close).
-  const [shown, setShown] = useState(target)
-  if (target && (target.exerciseName !== shown?.exerciseName || target.restSec !== shown.restSec)) setShown(target)
-
   return (
-    <Drawer.Backdrop isOpen={target != null} onOpenChange={(open) => !open && onClose()}>
-      <Drawer.Content placement="bottom">
-        <Drawer.Dialog>
-          <Drawer.Handle />
-          <Drawer.Header>
-            <Drawer.Heading>Rest · {shown?.exerciseName}</Drawer.Heading>
-          </Drawer.Header>
-          <Drawer.Body className="mt-4">
-            {shown && <RestTimePicker value={shown.restSec} onChange={onChange} label="Rest" />}
-          </Drawer.Body>
-          <Drawer.Footer className="mt-5">
-            <Button fullWidth onPress={onClose}>
-              Done
-            </Button>
-          </Drawer.Footer>
-        </Drawer.Dialog>
-      </Drawer.Content>
-    </Drawer.Backdrop>
+    <MorphSheet
+      layoutId={layoutId}
+      label={`Rest · ${exerciseName}`}
+      collapsed={
+        <>
+          <Stopwatch className="size-4" />
+          <span className="tabular-nums">{formatDuration(restSec)}</span>
+        </>
+      }
+      collapsedClassName="bg-[color-mix(in_oklab,var(--rest)_18%,var(--surface))] text-sm font-semibold text-rest-soft-foreground ring-rest"
+      ringClassName="ring-rest"
+      onClose={onClose}
+    >
+      <h2 className="truncate font-semibold">Rest · {exerciseName}</h2>
+      <div className="mt-2 mb-3">
+        <RestTimePicker value={restSec} onChange={onChange} label="Rest" />
+      </div>
+    </MorphSheet>
   )
 }
