@@ -137,7 +137,12 @@ export function HistoryDetailPage() {
         <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">Exercises · {session.exercises.length}</h2>
         <ul className="flex flex-col gap-2">
           {session.exercises.map((e) => (
-            <ExerciseSummaryRow key={e.exerciseId} exercise={exercisesById.get(e.exerciseId)} sets={e.sets} />
+            <ExerciseSummaryRow
+              key={e.exerciseId}
+              exercise={exercisesById.get(e.exerciseId)}
+              sets={e.sets}
+              note={e.note}
+            />
           ))}
         </ul>
       </motion.section>

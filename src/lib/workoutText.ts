@@ -14,6 +14,7 @@ const DIVIDER = '---------------'
  *   1. Lat Pulldown (Cable) · 3 sets
  *   W 50 kg × 8
  *   85 kg × 13 · RIR 1
+ *   Note: Left shoulder felt tight
  *   ---------------
  *   2. Plank (Bodyweight) · 2 sets
  *   1:00
@@ -21,7 +22,7 @@ const DIVIDER = '---------------'
  *   ---------------
  *   3. …
  *
- * Totals and set counts skip warm-ups, like everywhere else; RIR only appears when it was typed.
+ * Totals and set counts skip warm-ups, like everywhere else; RIR and the note only appear when they were typed.
  */
 export function workoutText(session: Session, exercisesById: Map<number, Exercise>): string {
   const started = new Date(session.startedAt)
@@ -46,6 +47,7 @@ export function workoutText(session: Session, exercisesById: Map<number, Exercis
       if (s.rir != null) line += ` · RIR ${s.rir}`
       return line
     })
+    if (e.note) lines.push(`Note: ${e.note}`)
     return [`${i + 1}. ${name} · ${working} ${working === 1 ? 'set' : 'sets'}`, ...lines].join('\n')
   })
 
