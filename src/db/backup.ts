@@ -205,7 +205,8 @@ const isSession = (r: Row) =>
   isNum(r.startedAt) &&
   isNum(r.finishedAt) &&
   Array.isArray(r.exercises) &&
-  r.exercises.every((e) => isExerciseRow(e, isSessionSet))
+  // A session exercise may also carry the note written during the workout.
+  r.exercises.every((e) => isExerciseRow(e, isSessionSet) && isObject(e) && (e.note === undefined || typeof e.note === 'string'))
 
 const isSetLog = (r: Row) =>
   isId(r.sessionId) &&

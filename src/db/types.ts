@@ -100,6 +100,8 @@ export interface SessionExercise {
   exerciseId: number
   sets: SessionSet[]
   restSec: number
+  /** A note written during this workout (only stored when it has text). */
+  note?: string
 }
 
 /** The rest countdown running during a workout. */
