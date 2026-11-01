@@ -82,12 +82,8 @@ export function WorkoutEditorPage() {
   return <NotFound />
 }
 
-/** What the rest sheet shows for the exercise being edited (undefined = closed). */
-function restTarget(rows: DraftExercise[], exercisesById: Map<number, Exercise>, exerciseId: number | null) {
-  const row = rows.find((r) => r.exerciseId === exerciseId)
-  const exercise = exerciseId != null ? exercisesById.get(exerciseId) : undefined
-  return row && exercise ? { exerciseName: exercise.name, restSec: row.restSec } : undefined
-}
+/** Shared by an exercise's rest pill and the rest sheet that grows out of it. */
+const restLayoutId = (exerciseId: number) => `editor-rest-${exerciseId}`
 
 /** Enter/exit for exercise rows; `layout` makes the remaining rows glide into place. */
 const rowVariants: Variants = {
@@ -106,8 +102,12 @@ function WorkoutEditor({ workout, exercisesById }: { workout?: Workout; exercise
   // One row is open at a time, so the list stays short and scannable.
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
-  // Exercise whose rest time is being edited in the rest sheet (null = sheet closed).
-  const [restFor, setRestFor] = useState<number | null>(null)
+  // Exercise whose rest time is being edited in the rest sheet (null = sheet closed). Each
+  // opening gets its own key, so reopening while the last sheet is still shrinking away
+  // starts a fresh sheet.
+  const [restFor, setRestFor] = useState<{ exerciseId: number; key: number } | null>(null)
+  // Only closes the sheet it came from (a newer one may already be open).
+  const closeRest = (key: number) => setRestFor((r) => (r?.key === key ? null : r))
 
   // What's in the database right now (undefined = a new template that was never saved).
   // Saving keeps the editor open and updates this, so "unsaved changes" = draft ≠ saved.
@@ -203,6 +203,7 @@ function WorkoutEditor({ workout, exercisesById }: { workout?: Workout; exercise
 
   // Rows whose exercise is missing are skipped.
   const visibleRows = rows.filter((r) => exercisesById.has(r.exerciseId))
+  const restRow = rows.find((r) => r.exerciseId === restFor?.exerciseId)
 
   return (
     <motion.div variants={stagger(0.06, 0.05)} initial="hidden" animate="show" className="flex min-h-full flex-col gap-5">
@@ -250,7 +251,8 @@ function WorkoutEditor({ workout, exercisesById }: { workout?: Workout; exercise
                 onToggle={() => setExpandedId((cur) => (cur === row.exerciseId ? null : row.exerciseId))}
                 // A tall, open card is hard to move: close it before the drag starts.
                 onDragStart={() => setExpandedId(null)}
-                onEditRest={() => setRestFor(row.exerciseId)}
+                restOpen={restFor?.exerciseId === row.exerciseId}
+                onEditRest={() => setRestFor({ exerciseId: row.exerciseId, key: Date.now() })}
                 onChange={(patch) => updateRow(row.exerciseId, patch)}
                 onRemove={() => removeRow(row.exerciseId)}
               />
@@ -313,11 +315,18 @@ function WorkoutEditor({ workout, exercisesById }: { workout?: Workout; exercise
 
       <ExercisePickerSheet isOpen={pickerOpen} onOpenChange={setPickerOpen} addedIds={addedIds} onAdd={addExercises} />
 
-      <RestSheet
-        target={restTarget(rows, exercisesById, restFor)}
-        onChange={(restSec) => restFor != null && updateRow(restFor, { restSec })}
-        onClose={() => setRestFor(null)}
-      />
+      <AnimatePresence>
+        {restFor && restRow && (
+          <RestSheet
+            key={restFor.key}
+            layoutId={restLayoutId(restRow.exerciseId)}
+            exerciseName={exercisesById.get(restRow.exerciseId)?.name ?? 'Exercise'}
+            restSec={restRow.restSec}
+            onChange={(restSec) => updateRow(restRow.exerciseId, { restSec })}
+            onClose={() => closeRest(restFor.key)}
+          />
+        )}
+      </AnimatePresence>
 
       <DiscardChangesDialog
         isOpen={blocker.state === 'blocked'}
@@ -335,6 +344,8 @@ type ExerciseSlotProps = {
   row: DraftExercise
   exercise: Exercise
   expanded: boolean
+  /** true while this exercise's rest sheet is open. */
+  restOpen: boolean
   onToggle: () => void
   onEditRest: () => void
   onChange: (patch: Partial<DraftExercise>) => void
@@ -387,6 +398,7 @@ function ExerciseSlot({
   row,
   exercise,
   expanded,
+  restOpen,
   onToggle,
   onEditRest,
   onChange,
@@ -414,7 +426,7 @@ function ExerciseSlot({
           </div>
         </button>
 
-        <RestPill restSec={row.restSec} onPress={onEditRest} />
+        <RestPill layoutId={restLayoutId(row.exerciseId)} restSec={row.restSec} hidden={restOpen} onPress={onEditRest} />
 
         {/* Same action as tapping the name; hidden from screen readers to avoid a duplicate button. */}
         <button

@@ -130,8 +130,10 @@ function LiveWorkout({ data }: { data: LiveData }) {
   )
   // true for a moment after a rest ends (the capsule flashes "Rest over").
   const [restOver, setRestOver] = useState(false)
-  // Exercise whose rest time is being edited in the rest sheet (null = closed).
-  const [restFor, setRestFor] = useState<number | null>(null)
+  // Exercise whose rest time is being edited in the rest sheet (null = closed). Keyed like the note sheet.
+  const [restFor, setRestFor] = useState<{ exerciseId: number; key: number } | null>(null)
+  const openRest = useCallback((exerciseId: number) => setRestFor({ exerciseId, key: Date.now() }), [])
+  const closeRest = useCallback((key: number) => setRestFor((r) => (r?.key === key ? null : r)), [])
   // Exercise whose note is open in the note sheet (null = closed). Each opening gets its own
   // key, so reopening while the last sheet is still shrinking away starts a fresh sheet.
   const [noteFor, setNoteFor] = useState<{ exerciseId: number; key: number } | null>(null)
@@ -323,10 +325,10 @@ function LiveWorkout({ data }: { data: LiveData }) {
   // Changes this exercise's rest for the coming sets (the running countdown keeps going).
   const onRestChange = useCallback(
     (restSec: number) =>
-      setExercises((prev) => prev.map((e) => (e.exerciseId === restFor ? { ...e, restSec } : e))),
+      setExercises((prev) => prev.map((e) => (e.exerciseId === restFor?.exerciseId ? { ...e, restSec } : e))),
     [restFor],
   )
-  const restRow = exercises.find((e) => e.exerciseId === restFor)
+  const restRow = exercises.find((e) => e.exerciseId === restFor?.exerciseId)
 
   // A note of only spaces counts as no note.
   const onNoteChange = useCallback(
@@ -335,7 +337,6 @@ function LiveWorkout({ data }: { data: LiveData }) {
     [updateExercise],
   )
   const noteRow = exercises.find((e) => e.exerciseId === noteFor?.exerciseId)
-  const restExercise = restFor != null ? exercisesById.get(restFor) : undefined
 
   // ---- Finish / cancel --------------------------------------------------------------------
   const visible = exercises.filter((e) => exercisesById.has(e.exerciseId))
@@ -460,13 +461,14 @@ function LiveWorkout({ data }: { data: LiveData }) {
                   collapsed={draggingId === e.exerciseId}
                   doomed={overTrash && draggingId === e.exerciseId}
                   noteOpen={noteFor?.exerciseId === e.exerciseId}
+                  restOpen={restFor?.exerciseId === e.exerciseId}
                   onDragChange={onDragChange}
                   onDragMove={onDragMove}
                   onSetChange={onSetChange}
                   onToggleSet={onToggleSet}
                   onAddSet={onAddSet}
                   onRemoveSet={onRemoveSet}
-                  onEditRest={setRestFor}
+                  onEditRest={openRest}
                   onEditNote={openNote}
                 />
               ))}
@@ -529,11 +531,18 @@ function LiveWorkout({ data }: { data: LiveData }) {
         </div>
       </div>
 
-      <RestSheet
-        target={restRow && restExercise ? { exerciseName: restExercise.name, restSec: restRow.restSec } : undefined}
-        onChange={onRestChange}
-        onClose={() => setRestFor(null)}
-      />
+      <AnimatePresence>
+        {restFor && restRow && (
+          <RestSheet
+            key={restFor.key}
+            layoutId={restLayoutId(restRow.exerciseId)}
+            exerciseName={exercisesById.get(restRow.exerciseId)?.name ?? 'Exercise'}
+            restSec={restRow.restSec}
+            onChange={onRestChange}
+            onClose={() => closeRest(restFor.key)}
+          />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {noteFor && noteRow && (
@@ -607,6 +616,8 @@ type LiveExerciseItemProps = {
   doomed: boolean
   /** true while this exercise's note sheet is open. */
   noteOpen: boolean
+  /** true while this exercise's rest sheet is open. */
+  restOpen: boolean
   /** The dragged card's exercise id when a drag starts, null when the finger lifts. */
   onDragChange: (exerciseId: number | null) => void
   /** Finger position (viewport px) while this card is dragged. */
@@ -621,6 +632,8 @@ type LiveExerciseItemProps = {
 
 /** Shared by an exercise's note button and the note sheet that grows out of it. */
 const noteLayoutId = (exerciseId: number) => `live-note-${exerciseId}`
+/** Shared by an exercise's rest pill and the rest sheet that grows out of it. */
+const restLayoutId = (exerciseId: number) => `live-rest-${exerciseId}`
 
 /**
  * One exercise card, draggable. The drag doesn't start on touch (that would fight with
@@ -642,6 +655,7 @@ const LiveExerciseItem = memo(function LiveExerciseItem({
   collapsed,
   doomed,
   noteOpen,
+  restOpen,
   onDragChange,
   onDragMove,
   onSetChange,
@@ -711,7 +725,12 @@ const LiveExerciseItem = memo(function LiveExerciseItem({
           <div className="mt-0.5 text-sm text-muted">{exercise.equipment}</div>
         </div>
         <NoteButton layoutId={noteLayoutId(row.exerciseId)} hidden={noteOpen} onPress={() => onEditNote(row.exerciseId)} />
-        <RestPill restSec={row.restSec} onPress={() => onEditRest(row.exerciseId)} />
+        <RestPill
+          layoutId={restLayoutId(row.exerciseId)}
+          restSec={row.restSec}
+          hidden={restOpen}
+          onPress={() => onEditRest(row.exerciseId)}
+        />
         {/* All sets done: a green check pops in next to the name. */}
         {allDone && (
           <motion.span
