@@ -106,6 +106,11 @@ export function MorphSheet({
   // While shrinking: where the button is, and the content's width (kept, so the text doesn't reflow).
   const [shrinkTo, setShrinkTo] = useState<{ rect: DOMRect; contentWidth: number } | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  // The big soft shadow only once the card has grown: repainting it on every frame of the
+  // grow/shrink drops frames on phones. Without motion there's no layout animation to wait for.
+  const [settled, setSettled] = useState(reduceMotion ?? false)
+  // The fade only on the way in: while shrinking, the shadow goes at once.
+  const shadow = settled && !shrinkTo ? 'shadow-[0_16px_48px_rgba(0,0,0,0.8)] transition-shadow duration-200' : ''
 
   // A ref, so the page re-rendering meanwhile (e.g. a value being saved) doesn't restart the timer.
   const onCloseRef = useRef(onClose)
@@ -156,6 +161,7 @@ export function MorphSheet({
         layoutId={layoutId}
         layoutDependency={phase}
         transition={spring.smooth}
+        onLayoutAnimationComplete={() => setSettled(true)}
         // Shrinking: the card is laid out exactly over the button, and motion glides it there.
         style={
           shrinkTo
@@ -169,8 +175,8 @@ export function MorphSheet({
             : { borderRadius: PANEL_RADIUS }
         }
         // flex + centered: the content stays in the middle of the card while it grows/shrinks.
-        className={`absolute flex items-center justify-center overflow-hidden bg-overlay ring-1 ring-inset ${ringClassName} ${
-          shrinkTo ? '' : 'inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_16px_48px_rgba(0,0,0,0.8)]'
+        className={`absolute flex items-center justify-center overflow-hidden bg-overlay ring-1 ring-inset ${ringClassName} ${shadow} ${
+          shrinkTo ? '' : 'inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)]'
         }`}
       >
         {/* The button's look: fades into the card's while it grows, and back while it shrinks. */}

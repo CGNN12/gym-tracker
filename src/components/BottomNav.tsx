@@ -294,8 +294,9 @@ function CardMenu({ menu, onSettings, onChoose }: CardMenuProps) {
 
 function MenuCard({ closing, onSettings, onChoose }: Omit<CardMenuProps, 'menu'> & { closing: boolean }) {
   // The big soft shadow only once the card stands still: repainting it on every frame of
-  // the grow/shrink drops frames on phones.
-  const [settled, setSettled] = useState(false)
+  // the grow/shrink drops frames on phones. Without motion there's no layout animation to wait for.
+  const reduceMotion = useReducedMotion()
+  const [settled, setSettled] = useState(reduceMotion ?? false)
   const shadow = settled && !closing ? 'shadow-[0_16px_48px_rgba(0,0,0,0.8)]' : ''
 
   return (

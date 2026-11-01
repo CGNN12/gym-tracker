@@ -72,8 +72,18 @@ export function CardMenu({ rect, label, onClose, onDelete, children }: CardMenuP
         exit="exit"
         className="absolute"
       >
-        <div className="relative rounded-3xl border border-white/10 bg-surface-secondary shadow-[0_16px_48px_rgba(0,0,0,0.8)]">
-          {children}
+        <div className="relative">
+          {/* The big soft shadow on its own layer behind the card, faded in once the lift is
+              done (visually, before the spring fully settles): repainting it on every frame of
+              the lift drops frames on phones, an opacity fade doesn't. Goes at once on exit. */}
+          <motion.div
+            aria-hidden
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: 0.2, delay: 0.25 } }}
+            exit={{ opacity: 0, transition: { duration: 0.08 } }}
+            className="pointer-events-none absolute inset-0 rounded-3xl shadow-[0_16px_48px_rgba(0,0,0,0.8)]"
+          />
+          <div className="relative rounded-3xl border border-white/10 bg-surface-secondary">{children}</div>
         </div>
         <motion.div
           initial={{ opacity: 0, y: -12, scale: 0.95 }}
