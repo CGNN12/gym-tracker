@@ -13,12 +13,23 @@ interface Action {
   state?: unknown
 }
 
+const SETTINGS = '/settings'
+/** Shared by the Settings row's gear and the round button's gear. */
+const GEAR_ID = 'nav-gear'
+
 /** The + menu's options, top to bottom. */
 const ACTIONS: Action[] = [
   { label: 'New workout', Icon: LayoutList, to: '/workouts/new' },
   { label: 'New exercise', Icon: ListUl, to: '/exercises', state: NEW_EXERCISE },
-  { label: 'Settings', Icon: Gear, to: '/settings' },
+  { label: 'Settings', Icon: Gear, to: SETTINGS },
 ]
+
+// The tab highlight: an exit to Settings fades; an exit to another tab is instant (the
+// new tab's highlight slides over from here).
+const indicator: Variants = {
+  hidden: (toSettings: boolean) => ({ opacity: 0, transition: { duration: toSettings ? 0.2 : 0 } }),
+  shown: { opacity: 1, transition: { duration: 0.2 } },
+}
 
 /** 'closing' = the card shrinking back onto the button (it's removed after CLOSE_MS). */
 type MenuState = 'open' | 'closing' | null
@@ -50,6 +61,15 @@ export function BottomNav() {
   const [menu, setMenu] = useState<MenuState>(null)
   const reduceMotion = useReducedMotion()
   const open = menu === 'open'
+  // On Settings the round button shows a gear, with the + small and grey behind it.
+  // Opening the menu there hides the gear and brings the + (as ×) back to the front.
+  const onSettings = pathname === SETTINGS
+  const gearShown = onSettings && !open
+  // The page we came from (state adjusted during render, React's "previous value" pattern):
+  // the tab highlight fades in only when coming back from Settings.
+  const [path, setPath] = useState({ current: pathname, previous: pathname })
+  if (path.current !== pathname) setPath({ current: pathname, previous: path.current })
+  const fromSettings = path.previous === SETTINGS
 
   function close() {
     if (menu !== 'open') return
@@ -118,13 +138,22 @@ export function BottomNav() {
                   className="relative flex flex-col items-center gap-0.5 rounded-full py-2"
                   whileTap={{ scale: pressScale }}
                 >
-                  {isActive && (
-                    <motion.span
-                      layoutId="bottom-nav-indicator"
-                      className="absolute inset-0 rounded-full bg-accent-soft"
-                      transition={spring.snappy}
-                    />
-                  )}
+                  {/* Fades out on Settings (no tab selected there) and back in when leaving it;
+                      between tabs it slides (shared `layoutId`) instead. */}
+                  <AnimatePresence custom={onSettings}>
+                    {isActive && (
+                      <motion.span
+                        layoutId="bottom-nav-indicator"
+                        layoutCrossfade={false}
+                        variants={indicator}
+                        initial={fromSettings ? 'hidden' : false}
+                        animate="shown"
+                        exit="hidden"
+                        className="absolute inset-0 rounded-full bg-accent-soft"
+                        transition={spring.snappy}
+                      />
+                    )}
+                  </AnimatePresence>
                   <Icon
                     aria-hidden
                     className={`relative size-5 transition-colors duration-200 ${
@@ -155,7 +184,7 @@ export function BottomNav() {
           inert={hidden}
           className="relative z-50 size-[4.25rem] shrink-0"
         >
-          <CardMenu menu={hidden ? null : menu} onChoose={choose} />
+          <CardMenu menu={hidden ? null : menu} onSettings={onSettings} onChoose={choose} />
           <motion.button
             type="button"
             onPointerDown={(e) => onPress(e, toggle)}
@@ -170,14 +199,38 @@ export function BottomNav() {
             }`}
           >
             {/* + turns 45° into ×, with a small "breath" in scale (two different keyframe
-                lists, so motion replays it both ways). */}
+                lists, so motion replays it both ways). Behind the gear it shrinks into the
+                bottom-right corner and turns grey. */}
             <motion.span
-              animate={open ? { rotate: 45, scale: [1, 1.15, 1] } : { rotate: 0, scale: [1, 1.1, 1] }}
-              transition={{ rotate: spring.snappy, scale: { duration: 0.3 } }}
-              className="flex"
+              animate={
+                gearShown
+                  ? { rotate: 0, scale: 0.55, x: 14, y: 14, opacity: 0.6 }
+                  : open
+                    ? { rotate: 45, scale: [1, 1.15, 1], x: 0, y: 0, opacity: 1 }
+                    : { rotate: 0, scale: [1, 1.1, 1], x: 0, y: 0, opacity: 1 }
+              }
+              transition={{ default: spring.snappy, scale: gearShown ? spring.snappy : { duration: 0.3 } }}
+              className={`absolute flex transition-colors duration-200 ${gearShown ? 'text-muted' : ''}`}
             >
               <Plus aria-hidden className="size-6" />
             </motion.span>
+            {/* The gear (on top of the +). Chosen from the menu it flies in from the Settings
+                row's icon (shared `layoutId`); otherwise (e.g. Back) it grows in place. */}
+            <AnimatePresence>
+              {onSettings && (
+                <motion.span
+                  key="gear"
+                  layoutId={GEAR_ID}
+                  initial={menu ? false : { scale: 0.5, opacity: 0 }}
+                  animate={gearShown ? { scale: 1, opacity: 1 } : { scale: 0.5, opacity: 0 }}
+                  exit={{ scale: 0.5, opacity: 0 }}
+                  transition={spring.snappy}
+                  className="absolute flex"
+                >
+                  <Gear aria-hidden className="size-6" />
+                </motion.span>
+              )}
+            </AnimatePresence>
           </motion.button>
         </motion.div>
       </div>
@@ -185,11 +238,18 @@ export function BottomNav() {
   )
 }
 
-/** An option's icon and label. */
-function MenuRow({ action: { label, Icon } }: { action: Action }) {
+/**
+ * An option's icon and label. Off Settings, the Settings row's gear shares a `layoutId`
+ * with the round button's gear, so choosing it flies the gear into the button. The new
+ * `key` on Settings unmounts the shared one in the same render the button's gear mounts.
+ */
+function MenuRow({ action: { label, Icon, to }, onSettings }: { action: Action; onSettings: boolean }) {
+  const shared = to === SETTINGS && !onSettings
   return (
     <>
-      <Icon aria-hidden className="size-5 text-muted" />
+      <motion.span key={shared ? 'shared' : 'plain'} layoutId={shared ? GEAR_ID : undefined} className="flex">
+        <Icon aria-hidden className="size-5 text-muted" />
+      </motion.span>
       <span className="font-medium">{label}</span>
     </>
   )
@@ -211,7 +271,13 @@ const cardRow: Variants = {
   shown: { opacity: 1, y: 0, transition: spring.snappy },
 }
 
-function CardMenu({ menu, onChoose }: { menu: MenuState; onChoose: (a: Action) => void }) {
+interface CardMenuProps {
+  menu: MenuState
+  onSettings: boolean
+  onChoose: (a: Action) => void
+}
+
+function CardMenu({ menu, onSettings, onChoose }: CardMenuProps) {
   return (
     <>
       {/* The seed: an invisible, button-sized shape under the button that the card grows out of. */}
@@ -221,12 +287,12 @@ function CardMenu({ menu, onChoose }: { menu: MenuState; onChoose: (a: Action) =
         style={{ borderRadius: SEED_RADIUS, visibility: 'hidden' }}
         className="absolute inset-0"
       />
-      {menu && <MenuCard closing={menu === 'closing'} onChoose={onChoose} />}
+      {menu && <MenuCard closing={menu === 'closing'} onSettings={onSettings} onChoose={onChoose} />}
     </>
   )
 }
 
-function MenuCard({ closing, onChoose }: { closing: boolean; onChoose: (a: Action) => void }) {
+function MenuCard({ closing, onSettings, onChoose }: Omit<CardMenuProps, 'menu'> & { closing: boolean }) {
   // The big soft shadow only once the card stands still: repainting it on every frame of
   // the grow/shrink drops frames on phones.
   const [settled, setSettled] = useState(false)
@@ -262,7 +328,7 @@ function MenuCard({ closing, onChoose }: { closing: boolean; onChoose: (a: Actio
               disabled={closing}
               className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 pr-5 text-left active:bg-white/10"
             >
-              <MenuRow action={action} />
+              <MenuRow action={action} onSettings={onSettings} />
             </button>
           </motion.li>
         ))}
