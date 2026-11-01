@@ -1,4 +1,4 @@
-import { ChevronDown, Clock, ListCheck, WeightHanging } from '@gravity-ui/icons'
+import { ChevronDown, Clock, ListCheck, PencilToSquare, WeightHanging } from '@gravity-ui/icons'
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from 'react'
 import type { Exercise, Session, SessionSet } from '../db/types'
@@ -71,8 +71,17 @@ function CountUp({ value }: { value: number }) {
  * One exercise of a finished workout: name, "3 sets · 1,920 kg" (or the total time for a
  * time exercise, "3 sets · 2:45") and the best set (working sets only). Tap to open every
  * set (kg × reps or time, RIR), warm-ups as an amber "W"; the best one is marked.
+ * `note` (history only): an amber pencil next to the name, the note itself under the sets.
  */
-export function ExerciseSummaryRow({ exercise, sets }: { exercise: Exercise | undefined; sets: SessionSet[] }) {
+export function ExerciseSummaryRow({
+  exercise,
+  sets,
+  note,
+}: {
+  exercise: Exercise | undefined
+  sets: SessionSet[]
+  note?: string
+}) {
   const [open, setOpen] = useState(false)
   const best = bestSet(sets)
   const working = workingSets(sets)
@@ -90,7 +99,10 @@ export function ExerciseSummaryRow({ exercise, sets }: { exercise: Exercise | un
         className="flex w-full items-center gap-3 rounded-3xl p-4 text-left transition-transform duration-150 active:scale-[0.98]"
       >
         <div className="min-w-0 flex-1">
-          <div className="truncate font-medium">{exercise?.name ?? 'Deleted exercise'}</div>
+          <div className="flex items-center gap-1.5">
+            <span className="truncate font-medium">{exercise?.name ?? 'Deleted exercise'}</span>
+            {note && <PencilToSquare aria-label="Has a note" className="size-3.5 shrink-0 text-warning" />}
+          </div>
           <div className="mt-0.5 text-sm text-muted">
             {working.length} {working.length === 1 ? 'set' : 'sets'} ·{' '}
             {timed ? formatDuration(totalDuration(working)) : `${formatNumber(volume)} kg`}
@@ -136,6 +148,13 @@ export function ExerciseSummaryRow({ exercise, sets }: { exercise: Exercise | un
                 </li>
               ))}
             </ol>
+            {note && (
+              // Same amber look as the note button and sheet of the live workout.
+              <p className="mx-4 mb-4 -mt-2 flex gap-2 rounded-2xl bg-[color-mix(in_oklab,var(--warning)_18%,var(--surface))] px-3 py-2 text-sm break-words whitespace-pre-wrap ring-1 ring-warning ring-inset">
+                <PencilToSquare aria-hidden className="mt-0.5 size-4 shrink-0" />
+                <span className="min-w-0">{note}</span>
+              </p>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
