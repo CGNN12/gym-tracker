@@ -1,4 +1,4 @@
-import { LayoutList, PlayFill, Plus } from '@gravity-ui/icons'
+import { LayoutList, PlayFill } from '@gravity-ui/icons'
 import { AlertDialog, Button, Chip } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion, Reorder, useDragControls, type Variants } from 'motion/react'
@@ -78,20 +78,12 @@ export function WorkoutsPage() {
   const loading = workouts === undefined || exercisesById === undefined
 
   return (
-    <Page
-      title="Workouts"
-      action={
-        <Button size="sm" onPress={() => navigate('/workouts/new')}>
-          <Plus />
-          New
-        </Button>
-      }
-    >
+    <Page title="Workouts">
       {!loading && workouts.length === 0 && (
         <EmptyState
           Icon={LayoutList}
           title="No workouts yet"
-          description="Tap New to create a template like Push or Pull, then start it to log your sets."
+          description="Tap + below to create a template like Push or Pull, then start it to log your sets."
         />
       )}
 
