@@ -8,6 +8,7 @@ import { EmptyState } from '../components/EmptyState'
 import { ExercisePickerSheet } from '../components/ExercisePickerSheet'
 import { FinishButton } from '../components/FinishButton'
 import { LiveSetList, type LiveSet } from '../components/LiveSetList'
+import { NoteButton, NoteSheet } from '../components/NoteSheet'
 import { RestCapsule } from '../components/RestCapsule'
 import { RestPill, RestSheet } from '../components/RestSheet'
 import { UNDO_MS, UndoToast } from '../components/UndoToast'
@@ -52,7 +53,9 @@ const toLive = (exercises: SessionExercise[]): LiveExercise[] =>
 /** Back to the stored shape (drops the React keys). */
 const fromLive = (exercises: LiveExercise[]): SessionExercise[] =>
   exercises.map((e) => ({
-    ...e,
+    exerciseId: e.exerciseId,
+    restSec: e.restSec,
+    ...(e.note ? { note: e.note } : {}),
     sets: e.sets.map((s) => ({
       target: s.target,
       weightKg: s.weightKg,
@@ -129,6 +132,12 @@ function LiveWorkout({ data }: { data: LiveData }) {
   const [restOver, setRestOver] = useState(false)
   // Exercise whose rest time is being edited in the rest sheet (null = closed).
   const [restFor, setRestFor] = useState<number | null>(null)
+  // Exercise whose note is open in the note sheet (null = closed). Each opening gets its own
+  // key, so reopening while the last sheet is still shrinking away starts a fresh sheet.
+  const [noteFor, setNoteFor] = useState<{ exerciseId: number; key: number } | null>(null)
+  const openNote = useCallback((exerciseId: number) => setNoteFor({ exerciseId, key: Date.now() }), [])
+  // Only closes the sheet it came from (a newer one may already be open).
+  const closeNote = useCallback((key: number) => setNoteFor((n) => (n?.key === key ? null : n)), [])
   const keyboardOpen = useKeyboardOpen()
 
   // ---- Saving: every change goes to the database right away -------------------------------
@@ -318,6 +327,14 @@ function LiveWorkout({ data }: { data: LiveData }) {
     [restFor],
   )
   const restRow = exercises.find((e) => e.exerciseId === restFor)
+
+  // A note of only spaces counts as no note.
+  const onNoteChange = useCallback(
+    (exerciseId: number, note: string) =>
+      updateExercise(exerciseId, (e) => ({ ...e, note: note.trim() || undefined })),
+    [updateExercise],
+  )
+  const noteRow = exercises.find((e) => e.exerciseId === noteFor?.exerciseId)
   const restExercise = restFor != null ? exercisesById.get(restFor) : undefined
 
   // ---- Finish / cancel --------------------------------------------------------------------
@@ -442,6 +459,7 @@ function LiveWorkout({ data }: { data: LiveData }) {
                   previous={previous.get(e.exerciseId) ?? NO_PREVIOUS}
                   collapsed={draggingId === e.exerciseId}
                   doomed={overTrash && draggingId === e.exerciseId}
+                  noteOpen={noteFor?.exerciseId === e.exerciseId}
                   onDragChange={onDragChange}
                   onDragMove={onDragMove}
                   onSetChange={onSetChange}
@@ -449,6 +467,7 @@ function LiveWorkout({ data }: { data: LiveData }) {
                   onAddSet={onAddSet}
                   onRemoveSet={onRemoveSet}
                   onEditRest={setRestFor}
+                  onEditNote={openNote}
                 />
               ))}
             </AnimatePresence>
@@ -516,6 +535,19 @@ function LiveWorkout({ data }: { data: LiveData }) {
         onClose={() => setRestFor(null)}
       />
 
+      <AnimatePresence>
+        {noteFor && noteRow && (
+          <NoteSheet
+            key={noteFor.key}
+            layoutId={noteLayoutId(noteRow.exerciseId)}
+            exerciseName={exercisesById.get(noteRow.exerciseId)?.name ?? 'Exercise'}
+            initialNote={noteRow.note ?? ''}
+            onChange={(note) => onNoteChange(noteRow.exerciseId, note)}
+            onClose={() => closeNote(noteFor.key)}
+          />
+        )}
+      </AnimatePresence>
+
       <FinishDialog
         kind={dialog}
         openSets={openSets}
@@ -573,6 +605,8 @@ type LiveExerciseItemProps = {
   collapsed: boolean
   /** true while this card is held over the trash: it's tinted red. */
   doomed: boolean
+  /** true while this exercise's note sheet is open. */
+  noteOpen: boolean
   /** The dragged card's exercise id when a drag starts, null when the finger lifts. */
   onDragChange: (exerciseId: number | null) => void
   /** Finger position (viewport px) while this card is dragged. */
@@ -582,7 +616,11 @@ type LiveExerciseItemProps = {
   onAddSet: (exerciseId: number) => void
   onRemoveSet: (exerciseId: number, key: number) => void
   onEditRest: (exerciseId: number) => void
+  onEditNote: (exerciseId: number) => void
 }
+
+/** Shared by an exercise's note button and the note sheet that grows out of it. */
+const noteLayoutId = (exerciseId: number) => `live-note-${exerciseId}`
 
 /**
  * One exercise card, draggable. The drag doesn't start on touch (that would fight with
@@ -603,6 +641,7 @@ const LiveExerciseItem = memo(function LiveExerciseItem({
   previous,
   collapsed,
   doomed,
+  noteOpen,
   onDragChange,
   onDragMove,
   onSetChange,
@@ -610,6 +649,7 @@ const LiveExerciseItem = memo(function LiveExerciseItem({
   onAddSet,
   onRemoveSet,
   onEditRest,
+  onEditNote,
 }: LiveExerciseItemProps) {
   const controls = useDragControls()
   const longPress = useLongPress((_, event) => {
@@ -670,6 +710,7 @@ const LiveExerciseItem = memo(function LiveExerciseItem({
           <h2 className="truncate font-medium">{exercise.name}</h2>
           <div className="mt-0.5 text-sm text-muted">{exercise.equipment}</div>
         </div>
+        <NoteButton layoutId={noteLayoutId(row.exerciseId)} hidden={noteOpen} onPress={() => onEditNote(row.exerciseId)} />
         <RestPill restSec={row.restSec} onPress={() => onEditRest(row.exerciseId)} />
         {/* All sets done: a green check pops in next to the name. */}
         {allDone && (
