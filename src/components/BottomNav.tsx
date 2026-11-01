@@ -297,7 +297,8 @@ function MenuCard({ closing, onSettings, onChoose }: Omit<CardMenuProps, 'menu'>
   // the grow/shrink drops frames on phones. Without motion there's no layout animation to wait for.
   const reduceMotion = useReducedMotion()
   const [settled, setSettled] = useState(reduceMotion ?? false)
-  const shadow = settled && !closing ? 'shadow-[0_16px_48px_rgba(0,0,0,0.8)]' : ''
+  // The fade only on the way in: while closing, the shadow goes at once.
+  const shadow = settled && !closing ? 'shadow-[0_16px_48px_rgba(0,0,0,0.8)] transition-shadow duration-200' : ''
 
   return (
     <motion.div
@@ -308,7 +309,7 @@ function MenuCard({ closing, onSettings, onChoose }: Omit<CardMenuProps, 'menu'>
       // Closing: laid out back over the button, and motion glides it there.
       style={{ borderRadius: closing ? SEED_RADIUS : CARD_RADIUS }}
       // ring (not border): drawn inside the card, so motion doesn't have to scale a border.
-      className={`pointer-events-auto absolute right-0 overflow-hidden bg-overlay ring-1 ring-white/10 ring-inset transition-shadow duration-200 ${shadow} ${
+      className={`pointer-events-auto absolute right-0 overflow-hidden bg-overlay ring-1 ring-white/10 ring-inset ${shadow} ${
         closing ? 'bottom-0 size-full' : 'bottom-[calc(100%+0.5rem)] w-max'
       }`}
     >
