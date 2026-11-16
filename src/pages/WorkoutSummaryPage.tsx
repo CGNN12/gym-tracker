@@ -14,7 +14,8 @@ import { fadeUp, spring, stagger } from '../lib/motion'
  *
  * A finished session only keeps its completed sets (see finishSession), so everything here
  * is what was actually done: duration, sets, total volume and each exercise's best set
- * (tap an exercise for all its sets).
+ * (tap an exercise for all its sets). Exercises without a completed set are listed too, as
+ * "Not done".
  */
 export function WorkoutSummaryPage() {
   const { sessionId } = useParams()

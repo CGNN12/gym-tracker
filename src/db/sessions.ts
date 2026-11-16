@@ -68,14 +68,16 @@ export async function cancelSession(id: number): Promise<void> {
 /**
  * Finishes a workout: only completed sets are kept. Each one becomes a SetLog (numbered
  * 0, 1, 2… per exercise, in order; "Previous" matches warm-ups and working sets
- * separately, see matchPrevious), and the
- * session keeps only the exercises that have at least one completed set.
+ * separately, see matchPrevious). Every exercise stays in the session, in order: one
+ * without a completed set is kept with `sets: []`, so the summary and history can show it
+ * as "Not done" (it writes no SetLog, so Previous and the totals don't change).
  * Everything happens in one transaction, so a half-saved workout is impossible.
  */
 export async function finishSession(id: number, exercises: SessionExercise[]): Promise<void> {
-  const done: SessionExercise[] = exercises
-    .map((e) => ({ ...e, sets: e.sets.filter((s) => s.completedAt != null && isSetReady(s)) }))
-    .filter((e) => e.sets.length > 0)
+  const done: SessionExercise[] = exercises.map((e) => ({
+    ...e,
+    sets: e.sets.filter((s) => s.completedAt != null && isSetReady(s)),
+  }))
 
   const logs: SetLog[] = done.flatMap((e) =>
     e.sets.map((s, setIndex) => ({

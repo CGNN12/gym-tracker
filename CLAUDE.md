@@ -156,7 +156,7 @@ SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, durationSec?, r
 
 - **Şablonlar ile yapılmış antrenmanlar ayrıdır.** Bir `Workout`'u düzenlemek ya da silmek geçmişi asla değiştirmemeli.
 - `Session.workoutName`, geçmiş için şablon adının bir **anlık kopyasıdır (snapshot)**.
-- `Session.exercises`: antrenman sürerken canlı durum (her değişiklikte kaydedilir, uygulama kapanınca kaybolmaz); Finish'ten sonra sadece tamamlanan setler. Bu alan indekslenmediği için şema versiyonu gerekmedi.
+- `Session.exercises`: antrenman sürerken canlı durum (her değişiklikte kaydedilir, uygulama kapanınca kaybolmaz); Finish'ten sonra sadece tamamlanan setler. Hiç seti tamamlanmayan egzersiz de sırasıyla `sets: []` olarak kalır; özet, geçmiş ve kopyalanan metin onu "Not done" diye gösterir (analiz için, kullanıcı kararı). Bu alan indekslenmediği için şema versiyonu gerekmedi.
 - `Session.rest`: çalışan mola geri sayımı. Kalan süre her zaman `endsAt - Date.now()`; ±30 `endsAt` ve `durationSec`'i birlikte kaydırır. Uygulama kapalıyken biten mola açılışta sessizce düşürülür.
 - `SetLog`'lar sadece **Finish anında** yazılır (`setIndex` egzersiz başına 0, 1, 2…). Cancel iz bırakmaz; "Previous" sadece bitmiş antrenmanlardan okunur.
 - **Isınma setleri:** `warmup` sadece `true` iken saklanır (yoksa normal set; eski kayıtlar da böyle). Set numaraları sadece normal setleri sayar (`W 1 2`). Previous ısınmayı ısınmayla, normal seti normal setle eşler. Özet/geçmiş istatistikleri (set, hacim, en iyi set) ısınmayı saymaz; Finish dolgusu ve eksik set uyarısı sayar. Isınmadan sonra da mola başlar. "Add set" her zaman normal set ekler.

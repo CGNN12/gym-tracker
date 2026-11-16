@@ -20,16 +20,19 @@ const DIVIDER = '---------------'
  *   1:00
  *   0:45
  *   ---------------
- *   3. …
+ *   3. Face Pull (Cable) · Not done
+ *   ---------------
+ *   4. …
  *
  * Totals and set counts skip warm-ups, like everywhere else; RIR and the note only appear when they were typed.
+ * The exercise count in the header only counts exercises with a completed set.
  */
 export function workoutText(session: Session, exercisesById: Map<number, Exercise>): string {
   const started = new Date(session.startedAt)
   const date = started.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
   const time = started.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   const totals = sessionTotals(session)
-  const count = session.exercises.length
+  const count = session.exercises.filter((e) => e.sets.length > 0).length
 
   const header = [
     session.workoutName,
@@ -48,7 +51,8 @@ export function workoutText(session: Session, exercisesById: Map<number, Exercis
       return line
     })
     if (e.note) lines.push(`Note: ${e.note}`)
-    return [`${i + 1}. ${name} · ${working} ${working === 1 ? 'set' : 'sets'}`, ...lines].join('\n')
+    const result = e.sets.length === 0 ? 'Not done' : `${working} ${working === 1 ? 'set' : 'sets'}`
+    return [`${i + 1}. ${name} · ${result}`, ...lines].join('\n')
   })
 
   return `${header}\n\n${blocks.join(`\n${DIVIDER}\n`)}`
