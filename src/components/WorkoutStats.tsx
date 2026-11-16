@@ -72,6 +72,8 @@ function CountUp({ value }: { value: number }) {
  * time exercise, "3 sets · 2:45") and the best set (working sets only). Tap to open every
  * set (kg × reps or time, RIR), warm-ups as an amber "W"; the best one is marked.
  * `note` (history only): an amber pencil next to the name, the note itself under the sets.
+ * An exercise without a completed set (`sets: []`, see finishSession) is a quiet "Not done"
+ * row: muted name, no best set, and it only opens when there's a note to show.
  */
 export function ExerciseSummaryRow({
   exercise,
@@ -89,23 +91,35 @@ export function ExerciseSummaryRow({
   const labels = setLabels(sets)
   // A time exercise (e.g. Plank) shows its total time instead of a volume.
   const timed = sets.some(isTimeSet)
+  const notDone = sets.length === 0
+  // A "Not done" row has nothing to open unless it carries a note.
+  const canOpen = !notDone || !!note
 
   return (
     <li className="rounded-3xl bg-surface">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-3 rounded-3xl p-4 text-left transition-transform duration-150 active:scale-[0.98]"
+        disabled={!canOpen}
+        aria-expanded={canOpen ? open : undefined}
+        className="flex w-full items-center gap-3 rounded-3xl p-4 text-left transition-transform duration-150 enabled:active:scale-[0.98]"
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="truncate font-medium">{exercise?.name ?? 'Deleted exercise'}</span>
+            <span className={`truncate font-medium ${notDone ? 'text-muted' : ''}`}>
+              {exercise?.name ?? 'Deleted exercise'}
+            </span>
             {note && <PencilToSquare aria-label="Has a note" className="size-3.5 shrink-0 text-warning" />}
           </div>
           <div className="mt-0.5 text-sm text-muted">
-            {working.length} {working.length === 1 ? 'set' : 'sets'} ·{' '}
-            {timed ? formatDuration(totalDuration(working)) : `${formatNumber(volume)} kg`}
+            {notDone ? (
+              'Not done'
+            ) : (
+              <>
+                {working.length} {working.length === 1 ? 'set' : 'sets'} ·{' '}
+                {timed ? formatDuration(totalDuration(working)) : `${formatNumber(volume)} kg`}
+              </>
+            )}
           </div>
         </div>
         {best && (
@@ -114,9 +128,11 @@ export function ExerciseSummaryRow({
             <div className="font-semibold tabular-nums">{formatSetResult(best)}</div>
           </div>
         )}
-        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={spring.snappy} className="flex shrink-0 text-muted">
-          <ChevronDown aria-hidden className="size-4" />
-        </motion.span>
+        {canOpen && (
+          <motion.span animate={{ rotate: open ? 180 : 0 }} transition={spring.snappy} className="flex shrink-0 text-muted">
+            <ChevronDown aria-hidden className="size-4" />
+          </motion.span>
+        )}
       </button>
 
       <AnimatePresence initial={false}>
@@ -129,25 +145,27 @@ export function ExerciseSummaryRow({
             // Clip while the height animates.
             className="overflow-hidden"
           >
-            <ol className="flex flex-col gap-1 px-4 pb-4">
-              {sets.map((s, i) => (
-                <li
-                  key={i}
-                  className="grid grid-cols-[1.5rem_1fr_auto] items-center gap-2 rounded-2xl bg-surface-secondary px-3 py-2 text-sm tabular-nums"
-                >
-                  <span className={`font-semibold ${s.warmup ? 'text-warning-soft-foreground' : 'text-muted'}`}>
-                    {labels[i]}
-                  </span>
-                  <span className="font-semibold">
-                    {formatSetResult(s)}
-                    {s === best && working.length > 1 && (
-                      <span className="ml-2 text-xs font-semibold text-accent-soft-foreground">Best</span>
-                    )}
-                  </span>
-                  <span className="text-muted">{s.rir != null ? `RIR ${s.rir}` : ''}</span>
-                </li>
-              ))}
-            </ol>
+            {!notDone && (
+              <ol className="flex flex-col gap-1 px-4 pb-4">
+                {sets.map((s, i) => (
+                  <li
+                    key={i}
+                    className="grid grid-cols-[1.5rem_1fr_auto] items-center gap-2 rounded-2xl bg-surface-secondary px-3 py-2 text-sm tabular-nums"
+                  >
+                    <span className={`font-semibold ${s.warmup ? 'text-warning-soft-foreground' : 'text-muted'}`}>
+                      {labels[i]}
+                    </span>
+                    <span className="font-semibold">
+                      {formatSetResult(s)}
+                      {s === best && working.length > 1 && (
+                        <span className="ml-2 text-xs font-semibold text-accent-soft-foreground">Best</span>
+                      )}
+                    </span>
+                    <span className="text-muted">{s.rir != null ? `RIR ${s.rir}` : ''}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
             {note && (
               // Same amber look as the note button and sheet of the live workout.
               <p className="mx-4 mb-4 -mt-2 flex gap-2 rounded-2xl bg-[color-mix(in_oklab,var(--warning)_18%,var(--surface))] px-3 py-2 text-sm break-words whitespace-pre-wrap ring-1 ring-warning ring-inset">
